@@ -1,0 +1,11 @@
+/* Canti e Accordi, versione web: solo i ritocchi per iPhone (la tacca in basso e il tocco) */
+html, body { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+body { -webkit-tap-highlight-color: transparent; }
+.fab { bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+.toast { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+.bkbtn { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+.bkinfo { bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+.overlay:not(.center) > .panel { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+.webov { z-index: 200; }
+.webfin { max-width: 520px; }
+.webfin p { line-height: 1.4; }

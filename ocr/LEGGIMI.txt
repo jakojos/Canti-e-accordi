@@ -1,0 +1,16 @@
+RICONOSCIMENTO DEL TESTO (PDF fatti di immagini e foto di canti) - dalla versione 1.16
+
+Questi file servono a Canti e Spartiti per leggere le pagine fotografate o passate allo scanner.
+Lavorano dentro il programma, senza internet: le pagine non escono dal computer.
+
+  tesseract.min.js, worker.min.js       Tesseract.js 7.0.0 (pacchetto npm "tesseract.js", cartella dist)
+  tesseract-core-*-lstm.wasm.js         il motore Tesseract OCR compilato per il browser, in tre varianti
+                                        (il browser prende da solo quella adatta al computer):
+                                        pacchetto npm "tesseract.js-core" 7.0.0
+  ita.traineddata.gz                    la lingua italiana: pacchetto npm "@tesseract.js-data/ita" 1.0.0,
+                                        cartella 4.0.0_best_int
+  LICENSE.txt                           licenza Apache 2.0 di Tesseract.js, tesseract.js-core e Tesseract OCR
+  *.LICENSE.txt                         licenze dei pezzi piu' piccoli contenuti nei due file .min.js
+
+I file sono quelli originali, non modificati. Chi li usa: www/pc.js (sezione "PDF fatti di immagini e foto
+di canti"). Le altre licenze sono in LICENZE.txt, nella cartella del programma.

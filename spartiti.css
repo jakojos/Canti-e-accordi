@@ -1,0 +1,356 @@
+/* Canti e Spartiti: vista spartiti (PC e telefono) */
+.pbar { height: 8px; background: var(--chip); border-radius: 4px; overflow: hidden; margin: 12px 0; }
+.pbar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+
+/* spartito */
+.spview .bar .ttl { font-size: calc(17px * var(--tt, 1)); }
+.spview .bar .ib { font-size: 17px; font-weight: 600; }
+.keybtn { background: rgba(255,255,255,.16); white-space: nowrap; }
+.keybtn .kl { opacity: .7; font-weight: 400; font-size: 13px; }
+.keybtn .kd { opacity: .7; font-weight: 400; font-size: 13px; }
+#spEdit.on { background: #ffd54f; color: #222; }
+.sparea { flex: 1; overflow-y: auto; overflow-x: hidden; background: #fff; -webkit-overflow-scrolling: touch; touch-action: pan-y; position: relative; }
+.score { padding: 4px 8px 0; }
+.score svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+.score.editing g.harm { cursor: pointer; }
+.score.editing g.harm text { fill: #b3261e; }
+.score.editing g.harm:hover text, .score.editing g.harm:active text { fill: #000; }
+.score.editing g.note { cursor: pointer; }
+.score.editing g.note:hover, .score.editing g.note:active { fill: #1565c0; color: #1565c0; }
+.score g.harm text { fill: #b3261e; font-weight: bold; }
+.edithint { background: #fff8d6; color: #333; padding: 10px 14px; font-size: 15px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; border-bottom: 1px solid #e8dca0; }
+.edithint > span:first-child { flex: 1 1 300px; min-width: 0; }
+.edithint .hst { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.edithint .hst:empty { display: none; }
+.edithint .hst .hl { font-weight: 600; margin-right: 2px; }
+.edithint .hb { min-width: 40px; height: 40px; border-radius: 20px; border: 1.5px solid #cdbb5a; background: #fff; color: #333; font-weight: 700; font-size: 16px; padding: 0 6px; }
+.edithint .hb.on { background: #2E4A62; border-color: #2E4A62; color: #fff; }
+.edithint .hbt { display: inline-flex; gap: 8px; flex: none; margin-left: auto; }
+.edithint .hbt .btn { white-space: nowrap; }
+.spnote { text-align: center; color: #555; font-style: italic; padding: 8px; }
+.strofe { columns: 3 280px; column-gap: 32px; padding: 16px 28px 80px; color: #222; font-size: calc(18px * var(--tx, 1)); line-height: 1.45; }
+.strofa { break-inside: avoid; margin-bottom: 18px; }
+.strofa .rg { padding-left: 1.3em; text-indent: -1.3em; }
+.keygrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.kbtn { padding: 12px 4px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.kbtn b { font-size: 18px; }
+.kbtn span { font-size: 12px; color: var(--muted); }
+.kbtn.orig { outline: 2px dashed var(--accent); }
+.kbtn.on { background: var(--accent); color: var(--card); }
+.kbtn.on span { color: var(--card); }
+.cpad { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.ck { min-width: 52px; padding: 10px 8px; border-radius: 10px; background: var(--chip); font-weight: 600; font-size: 16px; }
+.ck:active { background: var(--accent); color: var(--card); }
+.pgbtn { position: fixed; right: 14px; width: 64px; height: 64px; border-radius: 32px; background: rgba(46,74,98,.55); color: #fff; font-size: 26px; z-index: 5; }
+/* --chh: l'altezza della striscia degli accordi per chitarra, quando c'e' (i pulsanti le stanno sopra) */
+.pgbtn.up { bottom: calc(96px + var(--chh, 0px)); }
+.pgbtn.dn { bottom: calc(20px + var(--chh, 0px)); }
+.spview.immersive .bar, .spview.immersive .edithint { display: none; }
+body.dark .sparea { background: #fff; }
+@media print {
+  .bar, .edithint, .pgbtn, .fab { display: none !important; }
+  .sparea { overflow: visible; }
+  html, body, #app, .page, .songview { height: auto !important; }
+}
+
+/* esportazione: i pulsanti con la spiegazione sotto */
+.esp { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; }
+.btn.espb { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; text-align: left; padding: 12px 14px; height: auto; white-space: normal; }
+.btn.espb b { font-size: 16px; font-weight: 600; }
+.btn.espb span { font-size: 13px; line-height: 1.3; color: var(--muted); font-weight: 400; }
+.btn.espb:disabled { opacity: .45; }
+
+/* stampa e PDF dello spartito: una pagina A4 fatta apposta (vedi preparaStampa in spartiti.js). I margini sono
+   nella tabella (testa e piede si ripetono su ogni foglio), così il browser non ci scrive data e indirizzo. */
+#spPrint { display: none; }
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body.stampa { overflow: visible !important; }
+  body.stampa { background: #fff !important; }
+  body.stampa > *:not(#spPrint) { display: none !important; }
+  body.stampa #spPrint { display: block; color: #000; background: #fff; font-family: "Times New Roman", Times, serif; }
+  #spPrint table { width: 100%; border-collapse: collapse; border-spacing: 0; }
+  #spPrint td { padding: 0 12mm; }
+  #spPrint .pm { height: 11mm; }
+  #spPrint tr.pr { break-inside: avoid; page-break-inside: avoid; }
+  #spPrint .pt { display: flex; align-items: baseline; gap: 4mm; font-size: 17pt; font-weight: bold; margin: 0 2mm 1mm; }
+  #spPrint .pt .pl { margin-left: auto; font-size: 10pt; font-weight: normal; font-style: italic; color: #333; white-space: nowrap; }
+  #spPrint .pp svg { display: block; width: 100%; height: auto; }
+  #spPrint .pnota { font-style: italic; font-size: 12pt; margin: 3mm 4mm; }
+  #spPrint .pstrofe { columns: 2; column-gap: 10mm; font-size: 12pt; line-height: 1.35; margin: 4mm 4mm 0; }
+  #spPrint .pstrofe .strofa { break-inside: avoid; page-break-inside: avoid; margin: 0 0 4mm; }
+}
+
+/* pagina principale: i libri */
+.libri { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding: 16px; }
+.libro { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 18px 18px 16px; min-height: 96px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); border-left: 8px solid var(--bc, var(--accent)); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.libro:active { background: var(--chip); }
+.libro.sp { border-left-color: var(--bc, #6a1b9a); }
+.libro.altro { border-left-color: var(--bc, var(--muted)); }
+/* ogni linguetta sta in un riquadro (.lw) con i tre puntini (.lmn) per scegliere il colore */
+.lw { position: relative; display: flex; min-width: 0; }
+.lw > .libro { flex: 1 1 auto; min-width: 0; padding-right: 48px; }
+.lmn { position: absolute; top: 4px; right: 2px; width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.lmn:active { background: var(--chip); }
+.lmn svg { width: 22px; height: 22px; fill: currentColor; }
+.libro .lt { font-size: 19px; font-weight: 700; line-height: 1.2; }
+.libro .ls { font-size: 14px; color: var(--muted); }
+.item .num.sp { background: #efe4f5; color: #6a1b9a; }
+body.dark .item .num.sp { background: #3a2547; color: #e1bee7; }
+/* libro di spartiti con un colore scelto: il numero prende quel colore, come nei libri di canti */
+.item .num.sp.bk, body.dark .item .num.sp.bk { background: var(--bc); color: #fff; }
+@media (max-width: 700px) { .libri { grid-template-columns: 1fr; gap: 10px; padding: 12px; } .libro { min-height: 0; padding: 14px; } .libro .lt { font-size: 17px; } }
+
+/* ricerca unica */
+.sechead { padding: 14px 16px 6px; font-weight: 700; color: var(--accent); border-top: 1px solid var(--line, #ddd); margin-top: 6px; }
+.sechead span { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 6px; }
+#spBook.on, #spPlay.on { background: rgba(255,255,255,.22); }
+.ib.tx { font-family: Georgia, serif; }
+
+/* due pagine affiancate, come un libro aperto */
+.bookv .sparea { overflow: hidden; touch-action: none; background: #e9e6df; }
+.bookv .score { display: flex; justify-content: center; gap: 24px; padding: 8px 8px 0; align-items: flex-start; }
+.bookv .score > .bpage { flex: none; background: #fff; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,.18); border-radius: 3px; }
+.bookv .score > .bpage svg { margin: 0 auto; }
+.bpage.txt { padding: 24px 32px; box-sizing: border-box; }
+.bpage .strofa { color: #222; font-size: calc(18px * var(--tx, 1)); line-height: 1.45; padding: 0 28px; }
+.bpage.txt .strofa { padding: 0; }
+.bpage .scol2 { display: flex; align-items: flex-start; gap: 28px; padding: 0 28px; }
+.bpage.txt .scol2 { padding: 0; }
+.bpage .scol2 .scol { flex: 1 1 0; min-width: 0; }
+.bpage .scol2 .strofa { padding: 0; }
+.bookv #spStr, .bookv .sparea > .spnote { display: none; }
+.bkbtn { position: fixed; bottom: 14px; width: 60px; height: 60px; border-radius: 30px; background: rgba(46,74,98,.6); color: #fff; font-size: 24px; z-index: 5; }
+.bkbtn.prev { left: 14px; } .bkbtn.next { right: 14px; }
+.bkbtn:disabled { opacity: .25; }
+.bkinfo { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.45); color: #fff; padding: 4px 12px; border-radius: 12px; font-size: 14px; z-index: 5; pointer-events: none; }
+.bkinfo:empty { display: none; }
+.score.editing g.fermata, .score.editing g.trill, .score.editing g.mordent, .score.editing g.turn, .score.editing g.artic { cursor: pointer; fill: #6a1b9a; color: #6a1b9a; }
+
+/* finestra non larghissima: testo più grande e più piccolo restano nel menu ⋮ */
+@media (max-width: 900px) { #spTo, #spTi { display: none; } }
+/* telefono molto stretto: il mezzo tono sopra e sotto restano nella finestra della tonalità */
+@media (max-width: 349px) { #spDn, #spUp { display: none; } }
+/* telefono / schermo stretto */
+@media (max-width: 700px) {
+  .spview .bar .ib { min-width: 38px; height: 40px; font-size: 15px; padding: 0 2px; }
+  .spview .bar .txtbtn { padding: 0 8px; font-size: 14px; }
+  #spZo, #spZi, #spTo, #spTi, #spBook { display: none; }
+  .keybtn .kl, .keybtn .kd { display: none; }
+  .spview .bar .ttl { font-size: calc(16px * var(--tt, 1)); padding: 2px 4px; }
+  .spview .bar .br { gap: 2px; }
+  #spEdit .lb { display: none; }
+  .suono { gap: 6px 8px; padding: 6px 8px; }
+  .suono .sinfo { display: none; }
+  .suono select { max-width: 150px; }
+  .strofe { columns: 1; padding: 12px 16px 70px; font-size: calc(17px * var(--tx, 1)); }
+  .keygrid { grid-template-columns: repeat(3, 1fr); }
+  .edithint { font-size: 13px; padding: 8px 10px; }
+  .ck { min-width: 44px; padding: 9px 6px; font-size: 15px; }
+}
+
+/* scelta della destinazione nelle importazioni */
+.seg.dest { display: flex; }
+.seg.dest button { flex: 1; padding: 10px 8px; }
+
+/* ascolto dello spartito */
+.suono { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: #eef3f7; color: #1f2d3a; padding: 8px 12px; border-bottom: 1px solid #cfd8e0; font-size: 15px; }
+.suono .sb { min-width: 46px; height: 46px; border-radius: 10px; background: #fff; border: 1px solid #c5d0da; font-size: 19px; font-weight: 600; color: #1f2d3a; }
+.suono .sb:active { background: #dfe7ee; }
+.suono .sb svg { width: 24px; height: 24px; fill: currentColor; display: block; margin: 0 auto; }
+.suono .sb.pri { background: #2E4A62; color: #fff; border-color: #2E4A62; min-width: 68px; }
+.suono select { height: 46px; border-radius: 10px; padding: 0 10px; font-size: 16px; background: #fff; border: 1px solid #c5d0da; color: #1f2d3a; max-width: 200px; }
+.suono .sgrp { display: inline-flex; align-items: center; gap: 6px; }
+.suono #suBpm { min-width: 78px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.suono .seg { background: #fff; border-color: #c5d0da; }
+.suono .seg button { padding: 12px 12px; font-size: 14px; color: #1f2d3a; border-color: #c5d0da; }
+.suono .seg button.on { background: #2E4A62; color: #fff; }
+.suono .sinfo { color: #5a6b7a; font-size: 13px; flex: 1; min-width: 0; }
+.suono #suX, .suono .sx { margin-left: auto; }
+.score g.note.suona, .score g.note.qui { fill: #d81b60; color: #d81b60; }
+.score g.verse.suona, .score g.verse.qui { fill: #d81b60; }
+.score g.verse.suona text, .score g.verse.qui text { font-weight: bold; }
+.score g.verse.qui text { text-decoration: underline; }
+.suono .sgiro { font-size: 14px; white-space: nowrap; }
+.spview.immersive .suono { display: none; }
+@media print { .suono { display: none !important; } }
+
+/* gruppi irregolari (terzine, sestine...) */
+.grl { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.grm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.grm b { min-width: 28px; text-align: center; font-size: 20px; }
+.grm .grnome { color: var(--muted); margin-left: 6px; }
+#grN .ck.on { background: var(--accent); color: var(--card); }
+body.dark #grN .ck.on { color: #000; }
+.grop { display: flex; gap: 8px; margin: 10px 0; }
+.grop button { flex: 1; text-align: left; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); color: var(--fg); }
+.grop button b { display: block; }
+.grop button span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.grop button.on { border-color: var(--accent); background: var(--chip); }
+.grd { min-height: 3.2em; }
+.btn.spento { opacity: .4; }
+@media (max-width: 520px) { .grop { flex-direction: column; } }
+
+/* correzione delle note */
+.corr { background: #fff8d6; border-bottom-color: #e8dca0; }
+.corr .cn { min-width: 132px; font-size: 15px; }
+.corr .sb.tx { font-size: 14px; padding: 0 12px; min-width: 0; }
+.corr .sb.on { background: #2E4A62; color: #fff; border-color: #2E4A62; }
+.corr .sgrp { gap: 4px; }
+.corr .sgrp.dur .sb { font-size: 14px; min-width: 46px; }
+.corr .sb { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.corr .sb.ic { padding: 0 6px; }
+.corr .sb svg { width: 28px; height: 28px; pointer-events: none; }
+.corr .sb svg.l { width: 35px; }
+.corr .sb.ic.tx { display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; }
+.corr .sb.ic.tx svg { margin: 0; }
+.nomebolla { position: fixed; z-index: 60; background: #1f2d3a; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 15px; line-height: 1.3; max-width: min(320px, 90vw); box-shadow: 0 4px 14px rgba(0,0,0,.3); pointer-events: none; }
+.score g.note.scelta, .score g.rest.scelta, .score g.mRest.scelta { fill: #1565c0; color: #1565c0; filter: drop-shadow(0 0 3px rgba(21,101,192,.85)); }
+.score.editing g.rest, .score.editing g.mRest, .score.editing g.dir, .score.editing g.tempo { cursor: pointer; }
+.score.editing g.dir, .score.editing g.tempo { fill: #6a1b9a; color: #6a1b9a; }
+@media (max-width: 700px) {
+  .corr { gap: 6px 8px; padding: 6px 10px; }
+  .corr .cn { min-width: 0; flex: 1 1 90px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .corr .sb { min-width: 40px; height: 42px; }
+  .corr .sb.tx { padding: 0 8px; }
+  .corr .sb svg { width: 26px; height: 26px; }
+  .corr .sb svg.l { width: 32px; }
+  .corr .sb.ic.tx { padding: 0 7px; gap: 3px; }
+  .edithint.conbarra { display: none; }
+}
+/* testo sotto le note */
+.tsub { font-size: 13px; color: var(--muted); line-height: 1.4; margin: 8px 0; }
+.tsub b { color: var(--fg); }
+.tsub.err { color: var(--danger); font-weight: 600; }
+details.tsub summary { cursor: pointer; padding: 4px 0; }
+.trow { display: flex; align-items: center; gap: 12px; margin: 10px 0; font-size: 14px; }
+.trow .seg button { min-width: 44px; padding: 9px 12px; }
+#txt { font-family: inherit; font-size: 16px; line-height: 1.4; min-height: 132px; resize: vertical; }
+.tstr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; font-size: 13px; color: var(--muted); }
+.tstr .ck { font-size: 13px; font-weight: 500; padding: 7px 10px; min-width: 0; }
+#spScore.editing g.syl { cursor: pointer; }
+
+/* lo spartito visto come testo: solo testo e accordi, oppure solo parole */
+.spview .bar .vbtn { flex: none; height: 34px; padding: 0 10px; border: 1.5px solid rgba(255,255,255,.45); border-radius: 17px; font-size: 14px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
+.spview .bar .vbtn .car { opacity: .7; }
+.spview:not(.vtesto) #spNote { display: none; }
+.spview.vtesto .score { display: none; }
+.spview.vtesto #spZo, .spview.vtesto #spZi, .spview.vtesto #spBook, .spview.vtesto #spPlay, .spview.vtesto #spEdit { display: none !important; }
+.spview.vt-parole #spKey, .spview.vt-parole #spDn, .spview.vt-parole #spUp { display: none !important; }
+.spview.vtesto #spTo, .spview.vtesto #spTi { display: inline-flex !important; }
+.spview.vtesto .sparea, body.dark .spview.vtesto .sparea { background: var(--bg); }
+.strofe.testo { columns: 2 340px; column-gap: 44px; color: var(--fg); font-size: calc(20px * var(--tx, 1)); line-height: 1.3; padding: 18px 28px 90px; }
+.strofe.testo .ln { white-space: normal; }
+.strofe.testo .ln:not(.wc) { padding-left: 1.3em; text-indent: -1.3em; }
+.strofe.testo .tnota { color: var(--muted); font-size: .8em; font-style: italic; margin-bottom: .9em; column-span: all; }
+.strofe.testo .empty { column-span: all; }
+@media (max-width: 700px) {
+  .strofe.testo { columns: 1; padding: 14px 16px 80px; font-size: calc(18px * var(--tx, 1)); }
+  .spview .bar .vbtn { height: 32px; padding: 0 8px; font-size: 13px; }
+  #spNote .lb { display: inline; }
+  /* nella barra stretta il mezzo tono sopra e sotto resta nella finestra della tonalità */
+  .spview.vtesto #spDn, .spview.vtesto #spUp { display: none !important; }
+}
+
+/* correggere il testo delle strofe scritte sotto lo spartito */
+.panel.largo { width: min(720px, 96vw); max-width: 96vw; }
+.stx { min-height: 46vh; font-family: inherit; font-size: 17px; line-height: 1.4; white-space: pre-wrap; }
+.spview.inmod .strofa { cursor: pointer; outline: 1.5px dashed rgba(106,27,154,.45); outline-offset: 4px; border-radius: 4px; }
+@media (max-width: 700px) { .stx { min-height: 50vh; font-size: 16px; } }
+
+/* la prima strofa scritta sotto, quando sotto le note ce n'è un'altra */
+.strofa.prima { border-left: 3px solid var(--accent); padding-left: 10px; margin-left: -13px; }
+.spview:not(.vtesto) .strofa { cursor: pointer; }
+
+/* cartella "Da importare" (solo PC) */
+.cartavv { display: block; width: calc(100% - 24px); margin: 8px 12px 2px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px;
+  background: var(--card); color: var(--fg); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.cartel { max-height: 46vh; overflow: auto; margin: 6px 0 10px; border-top: 1px solid var(--line); }
+.cartriga { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cartriga .cartnome { flex: 1; min-width: 0; }
+.cartriga .cartnome b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.cartriga .cartnome span { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.cartriga .btn { flex: none; }
+/* lo spartito di un canto di testo: il tasto per tornare al testo (sugli schermi stretti sta nel menu delle viste) e
+   la finestra per scegliere uno spartito che c'è già */
+@media (max-width: 700px) { #spCanto { display: none; } }
+.sslist { max-height: 46vh; overflow-y: auto; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.ssi { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 10px; background: var(--chip); font-size: 15px; color: var(--fg); }
+.ssi span { font-size: 12.5px; color: var(--muted); }
+.ssi:active { background: var(--accent); color: var(--card); }
+/* triangolo "da controllare" nell'elenco, filtro e finestra */
+.item .warn { color: #c77700; font-size: 14px; }
+.chip.cwarn { color: #c77700; box-shadow: inset 0 0 0 1px #c77700; background: transparent; }
+.chip.cwarn.on, body.dark .chip.cwarn.on { background: #c77700; color: #fff; }
+.count .lnk { border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; padding: 0 0 0 10px; cursor: pointer; }
+ul.ctrl { margin: 0 0 10px; padding-left: 22px; font-size: 15px; line-height: 1.35; }
+ul.ctrl li { margin: 5px 0; }
+
+/* ---- l'editor del rigo musicale di un canto di testo (PC 1.21 / APK 0.26): la pagina di "Modifica" aperta sopra l'editor del canto ---- */
+.rigoed { position: fixed; inset: 0; z-index: 40; background: var(--card); }
+.rigoed .spview { height: 100%; }
+.rgbarra { display: flex; align-items: center; gap: 6px 16px; padding: 6px 10px; background: #eef3f7; border-bottom: 1px solid #cfd8e0; overflow-x: auto; flex: none; -webkit-overflow-scrolling: touch; }
+.rgbarra .rgg { display: inline-flex; gap: 5px; flex: none; }
+.rgbarra button { flex: none; height: 44px; min-width: 46px; padding: 0 10px; border-radius: 10px; border: 1px solid #c5d0da; background: #fff; color: #1f2d3a; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.rgbarra button:active { background: #dfe7ee; }
+.rgbarra .rgn { background: #2E4A62; border-color: #2E4A62; color: #fff; min-width: 50px; }
+.rgbarra .rgn:active { background: #1d3246; }
+.rgbarra .rgn.pz { background: #fff; color: #1f2d3a; border-color: #c5d0da; font-weight: 500; }
+.rgbarra .rgo { font-size: 14px; font-weight: 500; }
+.spview .bar .rgfatto { flex: none; height: 38px; padding: 0 14px; background: #fff; color: #2E4A62; border-radius: 19px; white-space: nowrap; }
+.rigov .edithint > span:first-child { font-size: 14px; }
+/* schermi stretti: i nomi delle note su una fila, le altre scelte su una seconda fila che scorre di lato */
+@media (max-width: 560px) {
+  .rgbarra { flex-wrap: wrap; gap: 6px; padding: 6px 8px; overflow-x: visible; }
+  .rgbarra .rgg { max-width: 100%; overflow-x: auto; gap: 4px; -webkit-overflow-scrolling: touch; }
+  .rgbarra button { height: 42px; min-width: 0; padding: 0 8px; font-size: 15px; }
+  .rgbarra .rgn { min-width: 36px; padding: 0 7px; }
+  .rgbarra .rgo { font-size: 13.5px; }
+}
+@media print { .rigoed { display: none !important; } }
+
+/* ---- registrazioni collegate ai canti (PC 1.23 / APK 0.28): pannello dell'ascolto, lettore semplice, finestra ---- */
+.suono #suFonte { max-width: 240px; }
+.suono .svol { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; margin: 0; }
+.suono .svol input { width: 104px; }
+.suono input[type=range] { height: 46px; margin: 0; padding: 0; accent-color: #2E4A62; background: transparent; }
+.suono .srit #suRit { min-width: 96px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.suono .sls { flex: 1; min-width: 200px; }
+/* il lettore semplice: suona e pausa, il nome, il cursore, il tempo */
+.regls { display: flex; align-items: center; gap: 8px 10px; min-width: 0; }
+.regls .lsn { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38%; min-width: 0; }
+.regls input[type=range] { flex: 1; min-width: 70px; }
+.regls .lst { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.suono.regbar { flex: none; flex-wrap: nowrap; }
+.songview.immersive .regbar { display: none; }
+.suono.regp { border: 1px solid #cfd8e0; border-radius: 12px; margin: 10px 0 4px; flex-wrap: nowrap; }
+/* la finestra "Registrazioni" */
+.regf .regt { color: var(--muted); margin: -6px 0 8px; }
+.regf #regL { max-height: 52vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.regf .regs { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 2px; }
+.regf .regr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.regf .regn { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 2px; }
+.regf .regn b { overflow-wrap: anywhere; }
+.regf .regn span { font-size: 13px; color: var(--muted); }
+.regf .regb { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.regf .regb .btn { padding: 9px 12px; min-height: 42px; }
+.regf .regb .regc { min-width: 46px; }
+.regf .regv { font-size: 13.5px; color: var(--muted); margin: 8px 0; line-height: 1.4; }
+@media (max-width: 560px) {
+  .suono .svol input { width: 84px; }
+  .suono .sls { min-width: 0; flex-basis: 100%; order: 5; }
+  .regls .lsn { max-width: 30%; }
+  /* una registrazione a tempo: i comandi in cinque righe (scelta e chiudi; strofa e spostamento; i due volumi; strumento e voci; strofe) */
+  .suono.sreg > * { order: 3; }
+  .suono.sreg #suPlay, .suono.sreg #suStop, .suono.sreg #suFonte { order: 0; }
+  .suono.sreg #suX { order: 1; margin-left: 0; }
+  .suono.sreg #suFonte { flex: 1 1 120px; min-width: 0; max-width: none; }
+  .suono.sreg #suPezzo, .suono.sreg #suPezzo1, .suono.sreg .srit { order: 2; }
+  .suono.sreg #suPezzo, .suono.sreg #suPezzo1 { flex: 1 1 120px; min-width: 0; max-width: none; }
+  .suono.sreg .srit #suRit { min-width: 76px; }
+  .suono.sreg .svol { flex: 1 1 40%; min-width: 0; }
+  .suono.sreg .svol input { flex: 1; width: auto; min-width: 0; }
+  .suono.sreg #suStr { flex: 1 1 100px; min-width: 0; }
+  .suono.sreg .sinfo.savv { display: block; flex: 1 1 100%; order: 4; }
+}
+@media print { .regbar { display: none !important; } }
