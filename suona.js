@@ -634,31 +634,40 @@
     return n === 3 ? 100 : 92;
   }
 
-  // ---------------------------------------------------------------- la pennata (accordi per chitarra)
+  // ---------------------------------------------------------------- un accordo al tocco
   /* Un accordo suonato con la chitarra: le corde una dopo l'altra, dalla piu' grave (pennata in giu') o dalla piu' acuta
    * (in su). Parte subito al tocco, anche mentre suona uno spartito; l'accordo di prima viene smorzato in un attimo,
    * cosi' da un accordo all'altro non si sentono tagli. Due tocchi svelti di fila sullo stesso accordo si alternano, in
-   * giu' e in su, come quando si accompagna a ritmo; un accordo diverso comincia sempre in giu', con il suo basso. note = le altezze (MIDI) delle corde che suonano. */
+   * giu' e in su, come quando si accompagna a ritmo; un accordo diverso comincia sempre in giu', con il suo basso. note = le altezze (MIDI) delle corde che suonano.
+   * opz.strumento = un altro strumento: le note partono insieme e, dove il suono si tiene (organo, archi, coro, fiati),
+   * durano qualche secondo, fino all'accordo dopo. */
+  // quanto alzare ogni strumento perche' lo stesso accordo si senta circa come con la chitarra (misurato: senza, sono da
+  // 2 a 5 dB sotto; la tromba, che e' squillante, resta com'e')
+  var FORZA = { pianoforte: 1.15, organo: 1.25, flauto: 1.3, clarinetto: 1.25, archi: 1.3, coro: 1.5 };
   var P = { g: null, nodi: [], ultima: -9, su: false, quale: '', attesa: null, registro: null };
   function pennataSpegni(c, t) {
     if (!P.g) return;
     var g = P.g, nodi = P.nodi;
     P.g = null; P.nodi = [];
-    try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(1, t); g.gain.setTargetAtTime(0, t, 0.02); } catch (e) { }
+    var v = g.gain.value;
+    try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(v, t); g.gain.setTargetAtTime(0, t, 0.02); } catch (e) { }
     nodi.forEach(function (s) { try { s.stop(t + 0.16); } catch (e) { } });
     setTimeout(function () { try { g.disconnect(); } catch (e) { } }, 500);
   }
   function pennataOra(c, b, note, opz) {
-    var ora = c.currentTime, t = ora + 0.005;
+    var ora = c.currentTime, t = ora + 0.005, str = opz.strumento || 'chitarra', corde = str === 'chitarra', tenuto = !!(b.info && b.info.tenuto);
     var l = note.slice().sort(function (x, y) { return x - y; }), quale = l.join(' ');
-    var su = opz.su === undefined ? (ora - P.ultima < 0.3 && !P.su && P.quale === quale) : !!opz.su;
+    var su = !corde ? false : opz.su === undefined ? (ora - P.ultima < 0.3 && !P.su && P.quale === quale) : !!opz.su;
     pennataSpegni(c, ora);
     var g = c.createGain(); g.gain.value = 1; g.connect(uscita);
     if (su) l = l.slice(-4).reverse();      // in su si prendono le corde acute, piu' piano
-    var passo = su ? 0.009 : 0.014, vol = (su ? 0.72 : 1) * 0.95 / Math.sqrt(Math.max(3, l.length)), nodi = [];
-    l.forEach(function (m, i) { nota(c, g, b, m, t + i * passo, 3.2, vol).forEach(function (s) { nodi.push(s); }); });
+    var passo = !corde ? (tenuto ? 0 : 0.004) : su ? 0.009 : 0.014, dura = corde ? 3.2 : tenuto ? 3.6 : 4;
+    var vol = (su ? 0.72 : 1) * 0.95 / Math.sqrt(Math.max(3, l.length)) * (FORZA[str] || 1), nodi = [];
+    l.forEach(function (m, i) { nota(c, g, b, m, t + i * passo, dura, vol).forEach(function (s) { nodi.push(s); }); });
+    // un suono tenuto non si ferma di colpo: cala nell'ultimo mezzo secondo
+    if (tenuto) { g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(1, t + dura - 0.6); g.gain.linearRampToValueAtTime(0.12, t + dura); }
     P.g = g; P.nodi = nodi; P.ultima = ora; P.su = su; P.quale = quale;
-    if (P.registro) P.registro.push({ note: l, su: su, t: ora });
+    if (P.registro) P.registro.push({ note: l, su: su, t: ora, strumento: str });
     return true;
   }
   function pennata(note, opz) {
@@ -666,8 +675,8 @@
     if (!note || !note.length) return false;
     var c;
     try { c = contesto(); } catch (e) { return false; }
-    var b = banche.chitarra;
-    if (c.state === 'running' && b && b.midi && b.midi.length) { usato('chitarra'); return pennataOra(c, b, note, opz); }
+    var str = opz.strumento || 'chitarra', b = banche[str];
+    if (c.state === 'running' && b && b.midi && b.midi.length) { usato(str); return pennataOra(c, b, note, opz); }
     // la prima volta il suono va caricato, e l'audio parte solo dopo un tocco: l'accordo arriva appena si puo'
     var mia = P.attesa = { t: Date.now() };
     var pronto = Promise.resolve();
@@ -676,16 +685,16 @@
       var dopo = function () { window.removeEventListener('pointerup', dopo, true); window.removeEventListener('touchend', dopo, true); if (c.state !== 'running') { try { c.resume(); } catch (e) { } } };
       window.addEventListener('pointerup', dopo, true); window.addEventListener('touchend', dopo, true);
     }
-    Promise.all([pronto, carica('chitarra', c)]).then(function (r) {
+    Promise.all([pronto, carica(str, c)]).then(function (r) {
       if (P.attesa !== mia || Date.now() - mia.t > 2500) return;      // intanto e' arrivato un altro tocco, o e' passato troppo tempo
       P.attesa = null;
       pennataOra(c, r[1], note, opz);
     }).catch(function () { if (P.attesa === mia) P.attesa = null; });
     return true;
   }
-  // prepara il suono della chitarra prima del primo tocco (quando compaiono i diagrammi)
-  function pennataPrepara() {
-    try { return carica('chitarra', contesto()).then(function () { return true; }, function () { return false; }); } catch (e) { return Promise.resolve(false); }
+  // prepara il suono prima del primo tocco (quando compaiono gli accordi da toccare)
+  function pennataPrepara(str) {
+    try { return carica(str || 'chitarra', contesto()).then(function () { return true; }, function () { return false; }); } catch (e) { return Promise.resolve(false); }
   }
   function pennataZitta() { P.attesa = null; if (ctx) pennataSpegni(ctx, ctx.currentTime); }
 
@@ -707,6 +716,6 @@
     velocitaConsigliata: velocitaConsigliata,
     carica: carica,
     pennata: pennata, pennataPrepara: pennataPrepara, pennataZitta: pennataZitta,
-    _prova: { nota: nota, catena: catena, banche: banche, pezzi: pezzi, pennate: P, voce: V, lettore: function () { return L; } }
+    _prova: { forza: FORZA, nota: nota, catena: catena, banche: banche, pezzi: pezzi, pennate: P, voce: V, lettore: function () { return L; } }
   };
 })();

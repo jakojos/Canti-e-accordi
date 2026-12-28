@@ -4,7 +4,7 @@
   var A = window.Android || null;
   var C = window.Chords;
   // sul PC la versione e' quella del programma che ha servito la pagina (server.py)
-  var VERSION = window.IS_PC ? 'PC ' + ((window.PcCartelle && window.PcCartelle.versione()) || '1.25') : (window.CANTI_WEB_VERSIONE || '0.30');
+  var VERSION = window.IS_PC ? 'PC ' + ((window.PcCartelle && window.PcCartelle.versione()) || '1.27') : (window.CANTI_WEB_VERSIONE || '0.32');
 
   // ---------- utilità ----------
   function $(s, r) { return (r || document).querySelector(s); }
@@ -35,7 +35,7 @@
   };
 
   // ---------- dati ----------
-  var DEFAULT_SETTINGS = { dark: false, notation: 'orig', showChords: true, minFont: 14, keepScreenOn: true, fit: true, manualFont: 20, columns: 'auto', scrollSpeed: 25, instrument: 'C', titolo: 100, numGrassetto: true, coroCorsivo: true, triangoli: true, edModo: 'vis', chitarra: false, chitSuono: true };
+  var DEFAULT_SETTINGS = { dark: false, notation: 'orig', showChords: true, minFont: 14, keepScreenOn: true, fit: true, manualFont: 20, columns: 'auto', scrollSpeed: 25, instrument: 'C', titolo: 100, numGrassetto: true, coroCorsivo: true, triangoli: true, edModo: 'vis', chitarra: false, chitSuono: true, accTocco: false, accStrumento: 'chitarra' };
   var db;
   function emptyDb() { return { v: 1, bundledVersion: 0, books: [], songs: [], setlist: [], shift: {}, deletedBundled: [], settings: {} }; }
   function loadDb() {
@@ -1228,8 +1228,10 @@
       }
     });
     // con il mouse (anche su un PC che ha pure lo schermo a tocco): un clic su un accordo lo fa suonare
+    accLungo(stage, function (t, x, y) { return state.chordEdit || !window.Accordi || !db.settings.showChords || !t.closest ? null : chitVicino(t, x, y, $('#sv')); },
+      function (c) { accScheda(accLista(), c.textContent); });
     stage.addEventListener('click', function (e) {
-      if (state.chordEdit || Date.now() - toccato < 700) return;
+      if (state.chordEdit || modalOpen() || Date.now() - toccato < 700) return;
       if (chitTocco(e.target, e.clientX, e.clientY)) return;
       if (!('ontouchstart' in window)) toggleImmersive();
     });
@@ -1283,15 +1285,16 @@
   }
   function sw(name, on) { return '<button class="switch' + (on ? ' on' : '') + '" data-sw="' + name + '"></button>'; }
   // un interruttore è acceso? (quelli nati dopo valgono accesi anche se nei dati salvati non ci sono ancora)
-  function acceso(k) { return k === 'numGrassetto' ? numGrassetto() : k === 'coroCorsivo' ? coroCorsivo() : k === 'triangoli' ? triangoli() : !!db.settings[k]; }
+  function acceso(k) { return k === 'numGrassetto' ? numGrassetto() : k === 'coroCorsivo' ? coroCorsivo() : k === 'triangoli' ? triangoli() : k === 'accTocco' ? accSuona() : !!db.settings[k]; }
+  function cambiaSw(k) { var v = !acceso(k); if (k === 'accTocco') accSuonaMetti(v); else db.settings[k] = v; }
   function viewPanel() {
     var p;
     function body() {
       var st = db.settings;
       return '<h3>Visualizzazione</h3>' +
         '<div class="row"><div class="lab">Mostra accordi</div>' + sw('showChords', st.showChords) + '</div>' +
-        '<div class="row"><div class="lab">Accordi per chitarra<br><span style="font-size:12px;color:var(--muted)">sotto il canto i diagrammi con le dita: si toccano per sentirli</span></div>' + sw('chitarra', st.chitarra) + '</div>' +
-        (st.chitarra ? '<div class="row"><div class="lab">Suono degli accordi al tocco</div>' + sw('chitSuono', st.chitSuono) + '</div>' : '') +
+        '<div class="row"><div class="lab">Accordi per chitarra<br><span style="font-size:12px;color:var(--muted)">sotto il canto i diagrammi con le dita</span></div>' + sw('chitarra', st.chitarra) + '</div>' +
+        accRighe() +
         '<div class="row"><div class="lab">Adatta tutto allo schermo</div>' + sw('fit', st.fit) + '</div>' +
         '<div class="row"><div class="lab">Grandezza testo' + (st.fit && !layoutInfo.scroll ? '<br><span style="font-size:12px;color:var(--muted)">premendo \u2212/+ si passa a dimensione manuale</span>' : '') + '</div><button class="round" data-z="-1">A\u2212</button><button class="round" data-z="1">A+</button></div>' +
         (st.fit ? '<div class="row"><div class="lab">Colonne</div>' + seg('columns', [['auto', 'Auto'], ['1', '1'], ['2', '2'], ['3', '3']], st.columns) + '</div>' : '') +
@@ -1304,11 +1307,12 @@
     }
     function wire() {
       $$('[data-sw]', p).forEach(function (b) { b.onclick = function () {
-        var k = b.dataset.sw; db.settings[k] = !acceso(k);
+        var k = b.dataset.sw; cambiaSw(k);
         if (k === 'chitarra' && db.settings.chitarra) db.settings.showChords = true;      // i diagrammi stanno con gli accordi
         save(); if (k === 'dark') applyTheme(); drawSong(); refresh();
-        if (k === 'chitarra' && db.settings.chitarra) toast(chit.voci.length && chit.el && chit.el.isConnected ? 'Tocca un accordo per sentirlo; tienilo premuto per le altre posizioni' : 'In questo canto non ci sono accordi');
+        if (k === 'chitarra' && db.settings.chitarra) toast(chit.voci.length && chit.el && chit.el.isConnected ? (accSuona() ? 'Tocca un accordo per sentirlo; tienilo premuto per le altre posizioni' : 'Tieni premuto un diagramma per le altre posizioni') : 'In questo canto non ci sono accordi');
       }; });
+      accCollega(p);
       $$('.seg', p).forEach(function (sg) { $$('button', sg).forEach(function (b) { b.onclick = function () { db.settings[sg.dataset.k] = b.dataset.v; save(); drawSong(); refresh(); }; }); });
       $$('[data-tt]', p).forEach(function (b) { b.onclick = function () { titoloPasso(+b.dataset.tt); layoutSong(); refresh(); }; });
       $$('[data-z]', p).forEach(function (b) { b.onclick = function () { var f = Math.round(layoutInfo.font) + 2 * +b.dataset.z; db.settings.fit = false; db.settings.manualFont = Math.max(8, Math.min(80, f)); save(); layoutSong(); refresh(); }; });
@@ -1376,7 +1380,7 @@
     menu([
       { label: 'Sposta / aggiungi accordi (tocca e sposta)', fn: enterChordEdit },
       { label: 'Modifica canto (testo completo)', fn: function () { go('edit/' + encodeURIComponent(s.id)); } }
-    ].concat(s.book ? [{ label: s.rivisto ? 'Togli il segno \u201crivisto\u201d' : '\u2713  Segna come rivisto', fn: rivistoCambia }] : [], primaVoci(s), vociSp, [
+    ].concat((accLista() || { voci: [] }).voci.length ? [{ label: '\u266a  Accordi di questo canto (come si suonano)\u2026', fn: function () { accElenco(accLista()); } }] : [], s.book ? [{ label: s.rivisto ? 'Togli il segno \u201crivisto\u201d' : '\u2713  Segna come rivisto', fn: rivistoCambia }] : [], primaVoci(s), vociSp, [
       { label: inSet ? 'Togli dalla scaletta' : 'Aggiungi alla scaletta', fn: function () {
         if (inSet) db.setlist.splice(db.setlist.indexOf(s.id), 1); else db.setlist.push(s.id);
         save(); toast(inSet ? 'Tolto dalla scaletta' : 'Aggiunto alla scaletta (' + db.setlist.length + ')');
@@ -1400,7 +1404,7 @@
     else { navigator.clipboard && navigator.clipboard.writeText(text); toast('Testo copiato'); }
   }
 
-  // ---------- ACCORDI PER CHITARRA ----------
+  // ---------- ACCORDI PER CHITARRA, E GLI ACCORDI AL TOCCO ----------
   // Sotto il canto, una striscia con i diagrammi degli accordi che ci sono nel canto, nella tonalita' che si vede: la
   // posizione delle dita sulla tastiera. Un tocco su un diagramma, o su un accordo scritto nel canto, lo fa suonare
   // come una pennata, subito (ci si puo' accompagnare a ritmo); tenendo premuto un diagramma si sceglie un'altra
@@ -1462,7 +1466,7 @@
       if (!r || !r.lista.length) return;
       var k = 0, sc = scelte[r.chiave];
       if (sc) r.lista.forEach(function (p, i) { if (p.testo === sc) k = i; });
-      out.push({ nome: v.nome, r: r, k: k });
+      out.push({ nome: v.nome, r: r, k: k, scritto: v.scritto, semitoni: v.semitoni });
     });
     return out;
   }
@@ -1476,12 +1480,12 @@
   function chitMetti(el, voci, opz) {
     var buone = chitPosti(voci, opz.piu), perNome = {};
     buone.forEach(function (v, i) { perNome[v.nome] = i; });
-    chit.el = el; chit.voci = buone; chit.perNome = perNome; chit.capo = opz.capo || 0;
+    chit.el = el; chit.voci = buone; chit.perNome = perNome; chit.capo = opz.capo || 0; chit.piu = opz.piu;
     el.innerHTML = (chit.capo && buone.length ? '<div class="chcapo" title="I tasti dei diagrammi si contano dal capotasto">capo<b>' + chit.capo + '</b></div>' : '') + buone.map(chitPadHtml).join('');
     el.classList.toggle('hidden', !buone.length);
     if (!el.__chit) { el.__chit = true; chitEventi(el); }
     chitMisura(el);
-    if (buone.length && db.settings.chitSuono !== false && window.Suona && window.Suona.pennataPrepara) window.Suona.pennataPrepara();
+    if (buone.length) accPrepara();
     return buone.length;
   }
   // La grandezza dei pulsanti: tutti su una riga se ci stanno larghi almeno 52 punti, altrimenti su due o tre righe;
@@ -1517,7 +1521,7 @@
       x0 = e.clientX; y0 = e.clientY;
       chitSuona(i);
       lascia();
-      lungo = setTimeout(function () { lungo = null; chitPosizioni(i); }, 650);
+      lungo = setTimeout(function () { lungo = null; senzaClic(); chitPosizioni(i); }, 650);
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, lascia); });
     el.addEventListener('pointermove', function (e) { if (lungo && (Math.abs(e.clientX - x0) > 12 || Math.abs(e.clientY - y0) > 12)) lascia(); });
@@ -1530,21 +1534,24 @@
     // dalla tastiera (Invio o spazio su un pulsante): un "click" che non viene da un tocco
     el.addEventListener('click', function (e) { var b = pad(e); if (b && e.detail === 0) chitSuona(+b.dataset.i); });
   }
-  function chitSuona(i) {
+  // corde = sempre con la chitarra (quando si sceglie una posizione), qualunque sia lo strumento degli accordi
+  function chitSuona(i, corde) {
     var v = chit.voci[i]; if (!v) return;
     var b = chit.el && chit.el.querySelector('.chpad[data-i="' + i + '"]');
     if (b) { b.classList.add('on'); clearTimeout(b.__t); b.__t = setTimeout(function () { b.classList.remove('on'); }, 230); }
-    if (db.settings.chitSuono !== false && window.Suona && window.Suona.pennata) window.Suona.pennata(chitC().midi(v.r.lista[v.k], chit.capo));
+    if (!accSuona() || !window.Suona) return;
+    if (corde || accStrumento() === 'chitarra') window.Suona.pennata(chitC().midi(v.r.lista[v.k], chit.capo));
+    else accDaiVoci(v.scritto, v.semitoni, chit.piu, chit.capo);
   }
   // L'accordo scritto nel testo che sta sotto il dito, o li' accanto. Conta la scritta, non la sua casella (che arriva
   // fino all'accordo dopo): un tocco nel vuoto tra due accordi non suona. Il dito non e' preciso e le scritte sono
   // piccole: vale la piu' vicina entro 14 punti di lato, 8 sopra e 10 sotto (dove cominciano le parole).
-  function chitVicino(t, x, y) {
+  function chitVicino(t, x, y, pagina) {
     var c = t.closest('.c, .harm');
     if (x === undefined || y === undefined) return c && c.textContent.trim() ? c : null;
     var d0 = 1e9, rg = document.createRange();
     c = null;
-    $$('.ln .c, .rigo .harm', chit.el.parentNode).forEach(function (e) {
+    $$('.ln .c, .rigo .harm', pagina).forEach(function (e) {
       if (!e.textContent.trim()) return;
       var r;
       if (e.ownerSVGElement) r = e.getBoundingClientRect();      // l'accordo sopra un rigo musicale
@@ -1555,19 +1562,139 @@
     });
     return c;
   }
-  // Un tocco su un accordo scritto nel canto: suona, e si accende il suo diagramma. Ritorna true se era un accordo che
-  // ha un diagramma (allora il tocco non porta a tutto schermo).
+  // Un tocco su un accordo scritto nel canto: suona, e se sotto c'e' la striscia si accende il suo diagramma. Ritorna
+  // true se era un accordo (allora il tocco non porta a tutto schermo).
   function chitTocco(t, x, y) {
-    if (!chit.el || !chit.el.isConnected || chit.el.classList.contains('hidden') || !t || !t.closest) return false;
-    var c = chitVicino(t, x, y);
+    if (!chitC() || !t || !t.closest) return false;
+    var striscia = !!(chit.el && chit.el.isConnected && !chit.el.classList.contains('hidden'));
+    if (!striscia && !accSuona()) return false;
+    var pagina = striscia ? chit.el.parentNode : $('#sv') || $('#spv'), c = pagina && chitVicino(t, x, y, pagina);
     if (!c) return false;
-    var i = -1;
-    chitC().nomi(c.textContent.trim()).some(function (n) { if (chit.perNome[n] !== undefined) { i = chit.perNome[n]; return true; } return false; });
-    if (i < 0) return false;
-    c.classList.add('suona');
-    setTimeout(function () { c.classList.remove('suona'); }, 260);
-    chitSuona(i);
+    var nn = chitC().nomi(c.textContent.trim()), i = -1;
+    if (striscia) nn.some(function (n) { if (chit.perNome[n] !== undefined) { i = chit.perNome[n]; return true; } return false; });
+    if (i < 0 && (!nn.length || !accSuona())) return false;
+    accLampo(c);
+    if (i >= 0) chitSuona(i); else accSuonaNome(nn[0]);
     return true;
+  }
+  // ---- il suono degli accordi al tocco, con lo strumento scelto
+  // Un interruttore solo: con i diagrammi per chitarra accesi vale chitSuono (nato con loro, acceso), senza diagrammi
+  // accTocco (spento, finche' uno non lo vuole: il tocco sul canto lo porta a tutto schermo, e nel mezzo di una prova un
+  // accordo partito per sbaglio disturba). L'interruttore che si vede li cambia insieme.
+  function accSuona() { return !!(chitC() && window.Suona) && (db.settings.chitarra ? db.settings.chitSuono !== false : !!db.settings.accTocco); }
+  function accSuonaMetti(si) { db.settings.chitSuono = db.settings.accTocco = !!si; if (si) accPrepara(); }
+  function accStrumento() { var v = db.settings.accStrumento; return window.Suona && window.Suona.STRUMENTI.some(function (x) { return x[0] === v; }) ? v : 'chitarra'; }
+  function accPrepara() { if (accSuona() && window.Suona.pennataPrepara) window.Suona.pennataPrepara(accStrumento()); }
+  function accLampo(c) {
+    c.classList.add('suona'); clearTimeout(c.__t);
+    c.__t = setTimeout(function () { c.classList.remove('suona'); }, 260);
+  }
+  function accDaiVoci(scritto, semitoni, piu, capo) {
+    var str = accStrumento(), l = chitC().voci(scritto, semitoni, str, piu); if (!l) return false;
+    return window.Suona.pennata(l.map(function (m) { return m + (capo || 0); }), { strumento: str });
+  }
+  // suona un accordo dal suo nome: con la chitarra nella posizione scelta per lui, con gli altri strumenti come alla
+  // tastiera. Nella pagina di un canto valgono il capotasto e il "+" di quel canto; negli spartiti "+" e' l'aumentato.
+  function accSuonaNome(nome) {
+    if (!chitC() || !window.Suona) return false;
+    var v = { nome: nome, scritto: nome, semitoni: 0 }, piu = 'aum', capo = 0, s = $('#sv') && cur && cur.song;
+    if (s) {
+      var shift = totalShift(s.id), pf = C.preferFlatFor(s, shift), d = chitVociCanto(s, shift, function (ch) { return C.transformChord(ch, { shift: shift, notation: db.settings.notation, preferFlat: pf }); });
+      piu = d.piu; capo = C.parse(s.body).meta.capo; capo = capo > 0 && capo <= 12 ? +capo : 0;
+      d.voci.some(function (x) { if (x.nome === nome) { v = x; return true; } return false; });
+    }
+    if (accStrumento() === 'chitarra') { var p = chitPosti([v], piu)[0]; if (p) return window.Suona.pennata(chitC().midi(p.r.lista[p.k], capo)); }
+    return accDaiVoci(v.scritto, v.semitoni, piu, capo);
+  }
+  // le due righe (interruttore e strumento) di "Visualizzazione", delle Impostazioni e della finestra degli spartiti
+  function accRighe() {
+    if (!chitC() || !window.Suona) return '';
+    var str = accStrumento(), si = accSuona();
+    return '<div class="row"><div class="lab">Suono degli accordi al tocco<br><span style="font-size:12px;color:var(--muted)">un tocco su un accordo del canto o dello spartito lo fa sentire; tenendolo premuto vedi come si suona</span></div>' + sw('accTocco', si) + '</div>' +
+      (si ? '<div class="row"><div class="lab">Strumento degli accordi</div><select class="accstr" aria-label="Strumento degli accordi">' + window.Suona.STRUMENTI.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === str ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select><button class="round accprova" title="Senti come suona" aria-label="Senti come suona">\u266a</button></div>' : '');
+  }
+  // un accordo della pagina che c'e' sotto, per sentire lo strumento; se non ce ne sono, il Do
+  function accEsempio() {
+    var e = $$('#sheet .ln .c, #spArea .ln .c, #spScore g.harm').filter(function (x) { return chitC().nomi(x.textContent.trim()).length; })[0];
+    accSuonaNome(e ? chitC().nomi(e.textContent.trim())[0] : 'Do');
+  }
+  function accCollega(p) {
+    var s = $('.accstr', p), b = $('.accprova', p);
+    if (s) s.onchange = function () { db.settings.accStrumento = s.value; save(); accEsempio(); };
+    if (b) b.onclick = accEsempio;
+  }
+  function accFinestra() {
+    var p;
+    function disegna() {
+      p.innerHTML = '<h3>Accordi al tocco</h3>' + accRighe() + '<div class="btns"><button class="btn pri" data-ok="1">Fatto</button></div>';
+      $('[data-sw]', p).onclick = function () { cambiaSw('accTocco'); save(); disegna(); };
+      $('[data-ok]', p).onclick = function () { closeModal(); };
+      accCollega(p);
+    }
+    p = modal(''); disegna();
+  }
+  // la posizione k scelta per l'accordo v (come le da' chitPosti): vale per quell'accordo in tutti i canti, e la
+  // striscia, se c'e', la mostra subito
+  function chitPosScegli(v, k) {
+    var sc = chitScelte();
+    v.k = k;
+    if (k === 0) delete sc[v.r.chiave]; else sc[v.r.chiave] = v.r.lista[k].testo;
+    save();
+    chit.voci.forEach(function (x, i) {
+      if (x.r.chiave !== v.r.chiave) return;
+      x.k = k;
+      var pad = chit.el && chit.el.querySelector('.chpad[data-i="' + i + '"]');
+      if (pad) pad.outerHTML = chitPadHtml(x, i);
+    });
+  }
+  // ---- la scheda per imparare un accordo (accordi.js): si apre tenendo premuto un accordo scritto, o dal menu
+  // gli accordi del canto aperto, come li vuole la scheda
+  function accLista() {
+    var s = $('#sv') && cur && cur.song; if (!s || !chitC() || !window.Accordi) return null;
+    var shift = totalShift(s.id), pf = C.preferFlatFor(s, shift), capo = C.parse(s.body).meta.capo;
+    var d = chitVociCanto(s, shift, function (ch) { return C.transformChord(ch, { shift: shift, notation: db.settings.notation, preferFlat: pf }); });
+    return { voci: d.voci, piu: d.piu, capo: capo > 0 && capo <= 12 ? +capo : 0, titolo: (s.number ? s.number + '. ' : '') + s.title };
+  }
+  function accScheda(l, testo) {
+    var nn = l ? chitC().nomi(String(testo || '').trim()) : [], i = -1;
+    if (!nn.length) return false;
+    l.voci.some(function (v, k) { if (v.nome === nn[0]) { i = k; return true; } return false; });
+    if (i < 0) return false;
+    window.Accordi.scheda(l.voci, i, { piu: l.piu, capo: l.capo });
+    return true;
+  }
+  function accElenco(l) { if (l && l.voci.length) window.Accordi.elenco(l.voci, { piu: l.piu, capo: l.capo, titolo: l.titolo }); else toast('In questo canto non ci sono accordi'); }
+  // Il dito tenuto fermo su un accordo (o il tasto destro del mouse). trova(bersaglio, x, y) ritorna l'accordo che c'e'
+  // li', apri(accordo) apre la scheda. Chi tiene premuto altrove non trova niente di diverso da prima.
+  // Quando la finestra si apre con il dito ancora giu', il clic che arriva alzandolo cadrebbe sulla finestra (un
+  // pulsante, o lo sfondo che la chiude): quel clic non conta.
+  function senzaClic() {
+    function no(e) { e.stopPropagation(); e.preventDefault(); }
+    function basta() { window.removeEventListener('pointerup', su, true); window.removeEventListener('pointercancel', su, true); setTimeout(function () { window.removeEventListener('click', no, true); }, 350); }
+    function su() { basta(); }
+    window.addEventListener('click', no, true);
+    window.addEventListener('pointerup', su, true); window.addEventListener('pointercancel', su, true);
+  }
+  function accLungo(box, trova, apri) {
+    var t = null, x0 = 0, y0 = 0, id = null, fatto = 0;
+    function lascia() { clearTimeout(t); t = null; }
+    function via(c) { lascia(); if (Date.now() - fatto < 900) return; fatto = Date.now(); apri(c); }
+    box.addEventListener('pointerdown', function (e) {
+      if (t) { lascia(); return; }      // un secondo dito: e' un pizzico
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var c = trova(e.target, e.clientX, e.clientY); if (!c) return;
+      x0 = e.clientX; y0 = e.clientY; id = e.pointerId;
+      t = setTimeout(function () { t = null; senzaClic(); via(c); }, 600);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { box.addEventListener(n, lascia); });
+    box.addEventListener('pointermove', function (e) { if (t && e.pointerId === id && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) lascia(); });
+    box.addEventListener('scroll', lascia, true);
+    // il tasto destro, e il tocco lungo di Android (che senza questo selezionerebbe la scritta)
+    box.addEventListener('contextmenu', function (e) {
+      var c = trova(e.target, e.clientX, e.clientY); if (!c) return;
+      e.preventDefault();
+      if (!modalOpen()) via(c);
+    });
   }
   // Le posizioni di un accordo: si toccano per sentirle, e quella scelta resta per quell'accordo in tutti i canti
   function chitPosizioni(i) {
@@ -1583,9 +1710,11 @@
         }).join('') + '</div>' +
         '<p style="font-size:13px;color:var(--muted);margin:10px 0 0">' + esc(nota) + (l.length > 1 ? 'Tocca una posizione per sentirla e sceglierla: vale per questo accordo in tutti i canti. ' : '') +
         'I numeri sono le dita (1 indice, 2 medio, 3 anulare, 4 mignolo); \u25cb corda a vuoto, \u00d7 corda che non si suona' + (chit.capo ? '; i tasti si contano dal capotasto' : '') + '.</p>' +
-        '<div class="btns"><button class="btn pri" data-ok="1">Fatto</button></div>';
+        '<div class="btns">' + (window.Accordi ? '<button class="btn" data-impara="1">Impara questo accordo</button>' : '') + '<button class="btn pri" data-ok="1">Fatto</button></div>';
     }
     function wire() {
+      var im = $('[data-impara]', p);
+      if (im) im.onclick = function () { var l = chit.voci, o = { piu: chit.piu, capo: chit.capo }; closeModal(true); window.Accordi.scheda(l, i, o); };
       $$('[data-k]', p).forEach(function (b) {
         b.onclick = function () {
           var k = +b.dataset.k, sc = chitScelte();
@@ -1594,7 +1723,7 @@
           save();
           var pad = chit.el && chit.voci[i] === v ? chit.el.querySelector('.chpad[data-i="' + i + '"]') : null;
           if (pad) pad.outerHTML = chitPadHtml(v, i);
-          chitSuona(i);
+          chitSuona(i, true);
           p.innerHTML = body(); wire();
         };
       });
@@ -1606,6 +1735,7 @@
   // la striscia nella pagina del canto: sta sotto il canto, anche a schermo intero
   function chitCanto(tf, shift) {
     var sv = $('#sv'), s = cur && cur.song, st = db.settings;
+    if (sv && s && st.showChords && !state.chordEdit) accPrepara();
     if (!sv || !s || !chitAccesa() || !st.showChords || state.chordEdit) { chitVia(); return 0; }
     var el = $('#chit');
     if (!el) { el = document.createElement('div'); el.id = 'chit'; el.className = 'chit'; sv.appendChild(el); }
@@ -3029,8 +3159,8 @@
       '<div class="section">Visualizzazione</div><div style="padding:0 16px">' +
       '<div class="row"><div class="lab">Tema scuro</div>' + sw('dark', st.dark) + '</div>' +
       '<div class="row"><div class="lab">Mostra accordi</div>' + sw('showChords', st.showChords) + '</div>' +
-      '<div class="row"><div class="lab">Accordi per chitarra<br><span style="font-size:12px;color:var(--muted)">sotto i canti i diagrammi con le dita: si toccano per sentirli</span></div>' + sw('chitarra', st.chitarra) + '</div>' +
-      '<div class="row"><div class="lab">Suono degli accordi al tocco</div>' + sw('chitSuono', st.chitSuono) + '</div>' +
+      '<div class="row"><div class="lab">Accordi per chitarra<br><span style="font-size:12px;color:var(--muted)">sotto i canti i diagrammi con le dita</span></div>' + sw('chitarra', st.chitarra) + '</div>' +
+      accRighe() +
       '<div class="row"><div class="lab">Adatta il canto allo schermo</div>' + sw('fit', st.fit) + '</div>' +
       '<div class="row"><div class="lab">Schermo sempre acceso mentre si legge un canto</div>' + sw('keepScreenOn', st.keepScreenOn) + '</div>' +
       '<div class="row"><div class="lab">Notazione accordi</div>' + seg('notation', [['orig', 'Come scritto'], ['it', 'Do Re Mi'], ['en', 'C D E']], st.notation) + '</div>' +
@@ -3051,7 +3181,8 @@
       '</div></div>';
     if (window.PcCartelle) window.PcCartelle.collega();
     $('#bk').onclick = function () { history.back(); };
-    $$('[data-sw]').forEach(function (b) { b.onclick = function () { var k = b.dataset.sw; db.settings[k] = !acceso(k); if (k === 'chitarra' && db.settings.chitarra) db.settings.showChords = true; save(); applyTheme(); renderSettings(); }; });
+    $$('[data-sw]').forEach(function (b) { b.onclick = function () { var k = b.dataset.sw; cambiaSw(k); if (k === 'chitarra' && db.settings.chitarra) db.settings.showChords = true; save(); applyTheme(); renderSettings(); }; });
+    accCollega($('#app'));
     $$('[data-tt]').forEach(function (b) { b.onclick = function () { titoloPasso(+b.dataset.tt); renderSettings(); }; });
     $$('.seg').forEach(function (sg) { $$('button', sg).forEach(function (b) { b.onclick = function () { db.settings[sg.dataset.k] = b.dataset.v; save(); renderSettings(); }; }); });
     $$('[data-mf]').forEach(function (b) { b.onclick = function () { db.settings.minFont = Math.max(8, Math.min(30, db.settings.minFont + +b.dataset.mf)); save(); renderSettings(); }; });
@@ -4011,6 +4142,8 @@
   };
 
   // ---------- avvio ----------
+  if (window.Accordi) window.Accordi.init({ db: function () { return db; }, save: save, modal: modal, closeModal: closeModal, accStrumento: accStrumento, chitPosti: chitPosti, chitPosScegli: chitPosScegli,
+    accPiuSu: function (nome, st) { return C.transformChord(nome, { shift: st, notation: db.settings.notation, preferFlat: /b/.test(nome.replace(/b\d/g, '')) || /^(Fa|F)(?!#)/.test(nome) }); } });
   if (window.Reg) window.Reg.init({ modal: modal, closeModal: closeModal, toast: toast, menu: menu, confirmBox: confirmBox, promptBox: promptBox, go: go, aperto: regAperto });
   if (window.Registra) window.Registra.init({ toast: toast, aperto: regAperto, modalOpen: modalOpen, schermo: schermoDiPagina, modal: modal, closeModal: closeModal });
   if (window.Spartiti) window.Spartiti.init({
@@ -4024,6 +4157,8 @@
     canto: getSong, cantoDiSpartito: cantoDiSpartito, spartitiPuntati: spartitiPuntati, strofeDiCanto: strofeDiCanto, cantoPerSpartito: cantoPerSpartito, passoCanto: passoCanto,
     collega: function (cid, sid) { var s = getSong(cid); if (!s || !spOk(sid)) return false; s.spartito = sid; s.updated = Date.now(); save(); return true; },
     chitSpartito: chitSpartito, chitTocco: chitTocco, chitAccesa: chitAccesa, chitCambia: chitCambia,
+    accLungo: accLungo, accScheda: accScheda, accElenco: accElenco, chitVicino: chitVicino,
+    accSuona: accSuona, accSuonaNome: accSuonaNome, accFinestra: accFinestra, accPrepara: accPrepara, accLampo: accLampo,
     home: goHome, corpoHtml: function (corpo, conAccordi, ed) { return renderBodyHtml(corpo, conAccordi, function (c) { return c; }, ed); }, titoloDialog: titoloDialog, titoloOra: titoloOra, titoloPasso: titoloPasso, strofaHtml: strofaHtml,
     coroCorsivo: coroCorsivo, coroCorsivoMetti: function (v) { db.settings.coroCorsivo = !!v; save(); },
     coloreScelto: coloreScelto, coloreMetti: coloreMetti, numSp: numSp,

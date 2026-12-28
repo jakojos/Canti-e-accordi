@@ -39,6 +39,8 @@
     '+': 'augmented', 'aug': 'augmented', 'sus4': 'suspended-fourth', 'sus': 'suspended-fourth', '4': 'suspended-fourth',
     '9': 'dominant-ninth', 'sus2': 'suspended-second', '2': 'suspended-second', '7sus4': 'dominant', 'm9': 'minor-ninth',
     'add9': 'major', '5': 'power', 'maj9': 'major-ninth', '11': 'dominant-11th', '13': 'dominant-13th', 'm7b5': 'half-diminished' };
+  var KIND2 = { '79': 'dominant-ninth', '7913': 'dominant-13th', '713': 'dominant-13th', 'm79': 'minor-ninth', 'm711': 'minor-11th', 'm11': 'minor-11th', 'm713': 'minor-13th',
+    'm7913': 'minor-13th', 'm13': 'minor-13th', 'maj79': 'major-ninth', 'maj713': 'major-13th', 'maj13': 'major-13th', 'mmaj7': 'major-minor', 'm75-': 'half-diminished', '\u00f8': 'half-diminished' };
 
   // durata scritta di una figura, in quarti (senza gruppi irregolari)
   function durata(e) {
@@ -56,7 +58,9 @@
     if (!m) return null;
     var suf = m[3], k = suf.toLowerCase();
     if (/^min/.test(k)) k = 'm' + k.slice(3); else if (suf.charAt(0) === '-') k = 'm' + k.slice(1);
-    var kind = KIND[suf] || KIND[k] || (suf === 'M7' ? 'major-seventh' : 'other');
+    // le scritture con il triangolo e con le note aggiunte dopo una barra: LAb\u22067, Do-7/9, Do7/9/13, Do-7(9)
+    var kk = k.replace(/[\u2206\u0394\u25b3]7?/g, 'maj7').replace(/[()\/,]/g, '').replace(/^(m?)7\+/, '$1maj7');
+    var kind = KIND[suf] || KIND[k] || (suf === 'M7' ? 'major-seventh' : KIND[kk] || KIND2[kk] || 'other');
     return { radice: m[1], alt: m[2] === '#' ? 1 : (m[2] === 'b' ? -1 : 0), sigla: suf, kind: kind, basso: m[4] || '', altBasso: m[5] === '#' ? 1 : (m[5] === 'b' ? -1 : 0) };
   }
 

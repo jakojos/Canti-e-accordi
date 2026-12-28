@@ -9,10 +9,9 @@
 (function () {
   'use strict';
   var VERSIONE = (document.currentScript && document.currentScript.getAttribute('data-versione')) || '';
-  window.CANTI_WEB_VERSIONE = '0.30 web' + (VERSIONE ? ' ' + VERSIONE : '');
+  window.CANTI_WEB_VERSIONE = '0.32 web' + (VERSIONE ? ' ' + VERSIONE : '');
   var SEGNO_LIBRI = 'canti-accordi-web-libri.json';
-  var SCRIPT_APP = ['revisioni/indice.js', 'chords.js', 'chitarra.js', 'rigo.js', 'ocr.js', 'pdftext.js', 'suona.js', 'registrazioni.js',
-    'registra.js', 'sillabe.js', 'esporta.js', 'spartiti.js', 'app.js'];
+  var SCRIPT_APP = ["revisioni/indice.js", "chords.js", "chitarra.js", "rigo.js", "ocr.js", "pdftext.js", "suona.js", "registrazioni.js", "registra.js", "sillabe.js", "esporta.js", "spartiti.js", "accordi.js", "app.js"];      // scritto da prepara_web.py: gli script dell'index.html dell'APK, nello stesso ordine
   var MAX_AUDIO = 300 * 1024 * 1024;
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;

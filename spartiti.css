@@ -169,6 +169,7 @@ body.dark .item .num.sp { background: #3a2547; color: #e1bee7; }
 .suono #suX, .suono .sx { margin-left: auto; }
 .score g.note.suona, .score g.note.qui { fill: #d81b60; color: #d81b60; }
 .score g.verse.suona, .score g.verse.qui { fill: #d81b60; }
+.score g.harm.suona text { fill: #1565c0; }      /* l'accordo toccato per sentirlo */
 .score g.verse.suona text, .score g.verse.qui text { font-weight: bold; }
 .score g.verse.qui text { text-decoration: underline; }
 .suono .sgiro { font-size: 14px; white-space: nowrap; }
@@ -204,8 +205,10 @@ body.dark #grN .ck.on { color: #000; }
 .corr .sb svg.l { width: 35px; }
 .corr .sb.ic.tx { display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; }
 .corr .sb.ic.tx svg { margin: 0; }
+.corr .cnt { flex: 1 0 100%; font-size: 13px; color: #6b5b1e; margin-top: -2px; }
 .nomebolla { position: fixed; z-index: 60; background: #1f2d3a; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 15px; line-height: 1.3; max-width: min(320px, 90vw); box-shadow: 0 4px 14px rgba(0,0,0,.3); pointer-events: none; }
-.score g.note.scelta, .score g.rest.scelta, .score g.mRest.scelta { fill: #1565c0; color: #1565c0; filter: drop-shadow(0 0 3px rgba(21,101,192,.85)); }
+.score g.note.scelta, .score g.rest.scelta, .score g.mRest.scelta, .score g.harm.scelta { fill: #1565c0; color: #1565c0; filter: drop-shadow(0 0 3px rgba(21,101,192,.85)); }
+.score.editing g.harm.scelta text, .score.editing g.harm.scelta:hover text { fill: #1565c0; }
 .score.editing g.rest, .score.editing g.mRest, .score.editing g.dir, .score.editing g.tempo { cursor: pointer; }
 .score.editing g.dir, .score.editing g.tempo { fill: #6a1b9a; color: #6a1b9a; }
 @media (max-width: 700px) {

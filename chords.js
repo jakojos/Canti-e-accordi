@@ -11,7 +11,9 @@
 
   // radice + alterazione + resto (qualità) + basso opzionale
   var ROOT = '(Do|Re|Mi|Fa|Sol|La|Si|DO|RE|MI|FA|SOL|LA|SI|[A-H])([#b\u266f\u266d]?)';
-  var QUAL = "((?:m|min|maj|Maj|M|dim|aug|sus|add|no|\u00b0|\u00f8|\\+|-|\\d|\\(|\\)|#|b|\u266f|\u266d|\\*|')*)";
+  // nella qualita' anche il triangolo della settima maggiore (Lab\u22067) e le note aggiunte dopo una barra o una virgola
+  // (Do-7/9, Do7/9/13, Do7(9,13)): dopo la barra c'e' un numero, e quindi non e' un basso (Do/Mi)
+  var QUAL = "((?:m|min|maj|Maj|M|dim|aug|aum|sus|add|no|\u00b0|\u00ba|\u00f8|\u2206|\u0394|\u25b3|\\+|-|\\d|\\(|\\)|#|b|\u266f|\u266d|\\*|'|[/,](?=(?:add|sus)?[#b\u266f\u266d+-]?\\d))*)";
   var CHORD_RE = new RegExp('^' + ROOT + QUAL + '(?:/' + ROOT + '((?:m|-|\\d)*))?$');
 
   function parseChord(s) {

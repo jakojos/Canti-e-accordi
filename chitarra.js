@@ -8,6 +8,7 @@
      Chitarra.segnoPiu(nomi)         -> 'mag' | 'aum' | null   che cosa vuol dire "+" in un canto (da passare a posizioni)
      Chitarra.svg(posizione, opz)    -> il disegno
      Chitarra.midi(posizione, capo)  -> le note che suonano, dalla corda piu' grave
+     Chitarra.voci('Do-7/9', 0, 'organo')  -> [basso, note...]   lo stesso accordo su un altro strumento (MIDI)
 
    I segni sono letti come nei canzonieri italiani: "-" e "m" minore, "+" maggiore (Mi+; con le lettere inglesi, o dove
    il minore e' scritto "m", C+ e Do+ sono l'aumentato), 4 e sus4 quarta sospesa, 2 seconda sospesa, 7 settima, 7+ e maj7 settima maggiore, 5+ aumentato,
@@ -37,14 +38,16 @@
   // esserci (opt). ripieghi = accordi piu' semplici da provare se sulla tastiera non se ne trova nessuno.
   function tipo(qual, ita, piu) {
     var r = String(qual || '').replace(/\u266f/g, '#').replace(/\u266d/g, 'b').replace(/[\u00b0\u00ba]/g, 'dim').replace(/\u00f8/g, 'm7b5')
-      .replace(/[\u0394\u2206]/g, 'maj7').replace(/[()\s,*'.]/g, '');
-    var terza = 4, quinta = 7, settima = null, sus = null, agg = [], opz = [], senzaTerza = false, potenza = false, m;
+      .replace(/[\u0394\u2206\u25b3]7?/g, 'maj7').replace(/[(),]/g, '/').replace(/[\s*'.]/g, '').replace(/\/{2,}/g, '/').replace(/\/$/, '');
+    var terza = 4, quinta = 7, settima = null, sus = null, agg = [], opz = [], fac = [], senzaTerza = false, niente3 = false, potenza = false, m;
     function via(re) { var x = re.exec(r); if (!x) return null; r = r.slice(0, x.index) + r.slice(x.index + x[0].length); return x; }
     var pre = /^(maj|Maj|MAJ|M)(?=7|9|11|13|$)/.exec(r);
     if (pre) { r = r.slice(pre[0].length); if (r) { settima = 11; r = r.replace(/^7/, ''); } }
     else if ((pre = /^(min|m|-)/.exec(r))) { terza = 3; r = r.slice(pre[0].length); }
     else if (r.charAt(0) === '+' && r.charAt(1) !== '5') { r = r.slice(1); if ((piu || (ita ? 'mag' : 'aum')) === 'aum') quinta = 8; }      // Mi+ = maggiore, C+ = aumentato
-    if (via(/dim/)) { terza = 3; quinta = 6; if (via(/7/)) settima = 9; else opz.push(9); }
+    if (via(/no3/)) niente3 = true;
+    via(/no5/);
+    if (via(/dim/)) { terza = 3; quinta = 6; if (via(/7/)) settima = 9; else fac.push(9); }
     if (terza === 3 && via(/7\/?(b5|5-|5b)/)) { quinta = 6; settima = 10; }      // semidiminuito
     if (via(/aug|aum|\+5|5\+|#5|5#/)) quinta = 8;
     if (via(/b5|5-|5b/)) quinta = 6;
@@ -54,19 +57,25 @@
     if (via(/maj7|Maj7|M7|7M|7maj|7\+/)) settima = 11;
     else if (via(/(maj|Maj|M)(?=9|11|13)/)) settima = 11;
     else if (via(/7-/)) settima = 10;
-    if (via(/13/)) { if (settima === null) settima = 10; agg.push(9); opz.push(2); }
-    if (via(/#11|11\+|11#/)) { if (settima === null) settima = 10; agg.push(6); opz.push(2); }
-    else if (via(/11/)) { if (settima === null) settima = 10; agg.push(5); opz.push(2); if (terza === 4) senzaTerza = true; }
-    if (via(/b9|9-|9b/)) { if (settima === null) settima = 10; agg.push(1); }
-    else if (via(/#9|9\+|9#/)) { if (settima === null) settima = 10; agg.push(3); }
-    else if (via(/9/)) { if (settima === null) settima = 10; agg.push(2); }
+    // "Do/9" e "Do(9)": la nota aggiunta senza la settima, che invece in Do9 c'e'
+    var sola = settima === null && !/7/.test(r) && /^\/[#b+-]?(9|11|13)/.test(r);
+    function sett() { if (settima === null && !sola) settima = 10; }
+    if (via(/b13|13-|13b/)) { sett(); agg.push(8); }
+    else if (via(/#13|13#|13\+/)) { sett(); agg.push(10); }
+    else if (via(/13/)) { sett(); agg.push(9); if (!sola) opz.push(2); }
+    if (via(/#11|11\+|11#/)) { sett(); agg.push(6); if (!sola) opz.push(2); }
+    else if (via(/11/)) { sett(); agg.push(5); if (!sola) { opz.push(2); if (terza === 4) senzaTerza = true; } }
+    if (via(/b9|9-|9b/)) { sett(); agg.push(1); }
+    else if (via(/#9|9\+|9#/)) { sett(); agg.push(3); }
+    else if (via(/9/)) { sett(); agg.push(2); }
     if (via(/7/)) { if (settima === null) settima = 10; }
     if (via(/6/)) agg.push(9);
     if (via(/4/)) sus = 5;
-    if (via(/2/)) sus = 2;
+    if (via(/2/)) { if (sus === null) sus = 2; else agg.push(2); }
+    via(/3/);
     if (r === '5') { potenza = true; r = ''; }
     r = r.replace(/[\/+\-]/g, '');
-    var req = [0], o = opz.slice(), base;
+    var req = [0], o = opz.concat(fac), base;
     if (potenza) { req.push(7); base = [0, 7]; }
     else {
       if (sus !== null) {
@@ -75,8 +84,8 @@
         else req.push(sus);
         base = [0, terza === 3 && sus === 2 ? 3 : sus === 2 ? 2 : 5, 7];
       } else {
-        if (senzaTerza) o.push(terza); else req.push(terza);
-        base = [0, terza, quinta];
+        if (niente3) base = [0, quinta];
+        else { if (senzaTerza) o.push(terza); else req.push(terza); base = [0, terza, quinta]; }
       }
       if (settima !== null) req.push(settima);
       agg.forEach(function (a) { req.push(a); });
@@ -85,21 +94,31 @@
     }
     req = unici(req);
     o = unici(o).filter(function (x) { return req.indexOf(x) < 0; });
+    // tutte le note che l'accordo ha su una tastiera: qui ci sta anche quello che sulla chitarra si lascia (la quinta, la
+    // nona di una tredicesima); in = quelle che si possono lasciare anche qui, se sono troppe
+    var piene = potenza ? [0, 7] : unici(req.concat(quinta === 7 ? [7] : [], opz, terza === 3 && sus === 5 ? [3] : []));
+    var meno = piene.filter(function (x) { return req.indexOf(x) < 0 || (x === 7 && quinta === 7 && !potenza); });
     // accordi piu' semplici, se questo sulla chitarra non si trova: senza le note aggiunte, poi le tre note di base
     var ripieghi = [];
+    if (agg.length > 1 && agg.indexOf(2) >= 0 && !potenza) {      // 7/9/13: prima senza la nona, come si suona di solito
+      ripieghi.push({ req: req.filter(function (x) { return x !== 2; }), opt: unici(o.concat([2])) });
+    }
     if (agg.length && !potenza) {
       var senza = unici(req.filter(function (x) { return agg.indexOf(x) < 0 || x === 0; }));
       if (senza.length >= 3) ripieghi.push({ req: senza, opt: unici(o.concat(agg)).filter(function (x) { return senza.indexOf(x) < 0; }) });
     }
     if (unici(base).join('.') !== req.join('.')) ripieghi.push({ req: unici(base), opt: o.filter(function (x) { return base.indexOf(x) < 0; }) });
-    return { req: req, opt: o, ripieghi: ripieghi, incerto: !!r, chiave: req.join('.') + (o.length ? '+' + o.join('.') : '') };
+    return { req: req, opt: o, ripieghi: ripieghi, piene: piene, meno: meno, incerto: !!r, chiave: req.join('.') + (o.length ? '+' + o.join('.') : '') };
   }
 
   // Gli accordi scritti dentro una quadra, cosi' come sono: "Re(Mi)" e "(Mi)" sono accordi alternativi, "Mi-/Si7" sono
   // due accordi (dopo la barra c'e' un accordo intero, non una nota di basso).
+  // Tra parentesi puo' starci anche una nota dell'accordo, che resta attaccata: Do-7(9), Do7(b13), Do(add9).
+  var IN_PARENTESI = /([^\s(])\(\s*((?:add|sus|maj|no)?[#b\u266f\u266d+-]?\d+[#b\u266f\u266d+-]?(?:\s*[,\/]\s*[#b\u266f\u266d+-]?\d+[#b\u266f\u266d+-]?)*)\s*\)/g;
   function nomi(testo) {
     var out = [];
-    String(testo || '').replace(/[()]/g, ' ').split(/\s+/).forEach(function (p) {
+    String(testo || '').replace(IN_PARENTESI, function (x, prima, dentro) { return prima + '\u0001' + dentro.replace(/\s+/g, '') + '\u0002'; }).replace(/[()]/g, ' ')
+      .replace(/\u0001/g, '(').replace(/\u0002/g, ')').split(/\s+/).forEach(function (p) {
       if (!p) return;
       var c = C.parseChord(p);
       if (!c) return;
@@ -127,7 +146,7 @@
     var t = tipo(c.qual, italiana(c.root), piu);
     var basso = c.bass && !c.bassQual ? pcDi(c.bass, c.bassAcc) : null;
     if (basso === pc) basso = null;
-    return { pc: pc, basso: basso, req: t.req, opt: t.opt, ripieghi: t.ripieghi, incerto: t.incerto, chiave: t.chiave };
+    return { pc: pc, basso: basso, req: t.req, opt: t.opt, ripieghi: t.ripieghi, piene: t.piene, meno: t.meno, incerto: t.incerto, chiave: t.chiave };
   }
 
   // ---------------------------------------------------------------- le posizioni che stanno in tutti i prontuari
@@ -322,6 +341,40 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- lo stesso accordo su un altro strumento
+  // Come lo suona chi accompagna alla tastiera: il basso (la fondamentale, o la nota scritta dopo la barra) da solo in
+  // fondo e le altre note vicine tra loro in mezzo alla tastiera, nel rivolto che cade piu' al centro e senza semitoni
+  // che stridono. Con quattro o piu' note la fondamentale sta solo al basso, e se sono troppe si lascia la quinta (o la
+  // nona di una tredicesima): quello che e' scritto nel nome c'e' sempre. Flauto, clarinetto e tromba suonano piu' in alto.
+  // b = da dove comincia il basso, c = il centro delle altre note
+  var REGISTRO = { flauto: { b: 60, c: 77 }, clarinetto: { b: 50, c: 68 }, tromba: { b: 52, c: 69 }, tastiera: { b: 40, c: 64 } };
+  function voci(nome, semitoni, strumento, piu) {
+    var a = leggi(nome, piu); if (!a) return null;
+    var g = REGISTRO[strumento] || REGISTRO.tastiera, st = semitoni || 0;
+    function pcs(x) { return (((x + st) % 12) + 12) % 12; }
+    var pb = pcs(a.basso === null ? a.pc : a.basso), basso = g.b + ((pb - g.b) % 12 + 12) % 12;
+    var su = a.piene.slice(), rb = ((pb - pcs(a.pc)) % 12 + 12) % 12;      // rb = il basso contato dalla fondamentale
+    if (su.length >= 4) su = su.filter(function (x) { return x !== rb; });
+    // con l'undicesima aumentata o la tredicesima diminuita la quinta giusta, a un semitono, sporca e basta
+    if ((su.indexOf(6) >= 0 || su.indexOf(8) >= 0) && a.meno.indexOf(7) >= 0) su = su.filter(function (x) { return x !== 7; });
+    [7, 2].concat(a.meno).forEach(function (x) { if (su.length > 4 && a.meno.indexOf(x) >= 0) su = su.filter(function (y) { return y !== x; }); });
+    var cl = unici(su.map(function (x) { return x + pcs(a.pc); })), meglio = null, costo = 1e9;
+    cl.forEach(function (p0, k) {
+      for (var n0 = basso + 3; n0 <= basso + 30; n0++) {
+        if (n0 % 12 !== p0) continue;
+        var l = [n0], i, c = 0;
+        for (i = 1; i < cl.length; i++) l.push(l[i - 1] + ((cl[(k + i) % cl.length] - l[i - 1]) % 12 + 12) % 12);
+        c += Math.abs(l.reduce(function (x, y) { return x + y; }, 0) / l.length - g.c);
+        for (i = 1; i < l.length; i++) if (l[i] - l[i - 1] === 1) c += i === l.length - 1 ? 8 : 5;
+        if (l[1] - l[0] < 3 && l[0] < g.c - 7) c += 2;
+        if (l[0] - basso < 5) c += 2;
+        if (l[l.length - 1] > g.c + 13) c += 4;
+        if (c < costo - 1e-9) { costo = c; meglio = l; }
+      }
+    });
+    return [basso].concat(meglio || []);
+  }
+
   // ---------------------------------------------------------------- il disegno
   // La tastiera vista di fronte: la sesta corda a sinistra, il capotasto in alto. opz.mancino la rovescia.
   function svg(pos, opz) {
@@ -353,5 +406,5 @@
     return h + '</svg>';
   }
 
-  global.Chitarra = { nomi: nomi, leggi: leggi, tipo: tipo, segnoPiu: segnoPiu, posizioni: posizioni, midi: midi, svg: svg, corde: CORDE, _cerca: cerca, _testo: testoTasti };
+  global.Chitarra = { nomi: nomi, leggi: leggi, tipo: tipo, segnoPiu: segnoPiu, posizioni: posizioni, midi: midi, voci: voci, svg: svg, corde: CORDE, _cerca: cerca, _testo: testoTasti };
 })(window);

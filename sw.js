@@ -1,6 +1,6 @@
 /* Canti e Accordi, versione web: tiene i file dell'app nel telefono, cosi' si apre anche senza internet.
    I canti non passano di qui: stanno nella memoria dell'app (IndexedDB). */
-// versione: 1 fdaba5c15c85 (cambia a ogni versione del sito, cosi' il telefono si aggiorna)
+// versione: 2 36d90064f34f (cambia a ogni versione del sito, cosi' il telefono si aggiorna)
 importScripts('sw-elenco.js');
 var NOME = 'canti-app-' + self.CANTI_WEB.impronta, OCR = 'canti-ocr';
 self.addEventListener('install', function (e) {

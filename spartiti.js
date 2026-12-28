@@ -2177,7 +2177,7 @@
       $('#spBook').onclick = function () { var s = settings(); s.libro = !s.libro; App.save(); view.sp = 0; renderScoreArea(); if (s.libro && !bookMode()) App.toast('Le due pagine si vedono solo su uno schermo largo'); };
     }
     view.sp = 0;
-    corr.id = null;
+    corr.id = null; corr.tolto = null;
     suonoChiudi(true);
     suono.fonti = null;
     if ($('#spPlay')) $('#spPlay').onclick = suonoTasto;
@@ -2410,7 +2410,7 @@
   // ---- correggere le sillabe di un'altra strofa. In Modifica, con un'altra strofa sotto le note, si toccano solo le sue
   // sillabe: si lavora sullo spartito che si vede (senza il numero davanti) e a ogni correzione le sillabe della strofa
   // vengono rilette e salvate da parte (cur.sillabeStrofe). Lo spartito salvato, con la prima strofa, non cambia.
-  var HINT_NOTE = 'Tocca una nota per correggerla, legarla o metterci un accordo, una corona, una scritta, il testo; tocca un accordo, un simbolo, una scritta, una legatura o una sillaba per cambiarli o toglierli.';
+  var HINT_NOTE = 'Tocca una nota per correggerla, legarla o metterci un accordo, una corona, una scritta, il testo; tocca un accordo per spostarlo, cambiarlo o toglierlo; tocca un simbolo, una scritta, una legatura o una sillaba per cambiarli o toglierli.';
   function hintMetti() {
     var sp = $('#spHint span'), sn = strofaNoteOra(); if (!sp) return;
     if (cur && cur.rigo) { sp.textContent = HINT_RIGO; return; }
@@ -2586,6 +2586,9 @@
     renderScoreArea();
     var a = $('#spArea'); if (a) a.scrollTop = 0;
   }
+  function accVoceMenu() {
+    return App.accFinestra && window.Chitarra && window.Suona && (target() || {}).mei ? [{ label: '\u266a  Suono degli accordi al tocco: ' + (App.accSuona() ? 'acceso' : 'spento') + '\u2026', fn: App.accFinestra }] : [];
+  }
   function vistaMenu() {
     var v = vista(), sn = strofaNoteOra(), pos = strofePosabili();
     var items = (cantoLegato() ? [{ label: '\u266b  Testo del canto con i suoi accordi', fn: alCanto }] : []).concat([{ label: (v === 'note' && sn == null ? '\u2713 ' : '') + 'Spartito con le note' + (pos.length ? ' (sotto le note la prima strofa)' : ''), fn: function () { if (strofaNoteOra() != null) strofaNoteMetti(null); else vistaMetti('note'); } }]);
@@ -2599,8 +2602,9 @@
       var si = !App.chitAccesa();
       App.chitCambia(si);
       if (si && vista() !== 'accordi') vistaMetti('accordi'); else renderStanzas();
-      if (si && $('#spChit .chpad')) App.toast('Tocca un accordo per sentirlo; tienilo premuto per le altre posizioni');
+      if (si && $('#spChit .chpad')) App.toast(App.accSuona() ? 'Tocca un accordo per sentirlo; tienilo premuto per le altre posizioni' : 'Tieni premuto un diagramma per le altre posizioni');
     } });
+    items = items.concat(accVoceMenu());
     App.menu(items);
   }
   // gli accordi dello spartito sulle note cantate: sopra[j] = cadono proprio sulla nota j, poi[j] = cadono mentre dura
@@ -3021,13 +3025,17 @@
     var c = $('#spChit'), nomi = null;
     if (!c || !App.chitSpartito) return;
     if (vista() === 'accordi') {
-      nomi = [];
-      String(view.meiTesto || '').replace(/<harm\b[^>]*>([\s\S]*?)<\/harm>/g, function (all, x) {
-        nomi.push(x.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim());
-        return all;
-      });
+      nomi = nomiAccordi();
     }
     App.chitSpartito(c, nomi);
+  }
+  function nomiAccordi() {
+    var nomi = [];
+    String(view.meiTesto || '').replace(/<harm\b[^>]*>([\s\S]*?)<\/harm>/g, function (all, x) {
+      nomi.push(x.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').trim());
+      return all;
+    });
+    return nomi;
   }
   // Lo spartito pronto da disegnare: accordi nella notazione scelta (Do Re Mi o C D E); negli spartiti a più righi
   // con il testo sotto le note le stanghette restano su ogni rigo e lasciano libero lo spazio delle parole.
@@ -3634,6 +3642,36 @@
     if (!sr.height) return;
     if (sr.bottom > ar.bottom - 12 || sr.top < ar.top) a.scrollBy({ top: sr.top - ar.top - Math.min(60, ar.height * 0.12), behavior: 'smooth' });
   }
+  // un tocco su un accordo sopra il rigo lo fa sentire (se e' acceso "Suono degli accordi al tocco"): solo quando il dito
+  // e' proprio li', piu' vicino all'accordo che a una nota
+  function accTocco(ev) {
+    if (vista() !== 'note' || !App.accSuona || !App.accSuona()) return false;
+    var h = accSotto(ev.clientX, ev.clientY);
+    if (!h || !accSenti(h.textContent)) return false;
+    App.accLampo(h);
+    return true;
+  }
+  // l'accordo scritto sopra le note che sta sotto il dito, o li' accanto
+  function accSotto(x, y) {
+    var h = null, best = 14;
+    function dista(e) {
+      var r = e.getBoundingClientRect(); if (!r.width && !r.height) return 1e9;
+      return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    }
+    $$('#spScore g.harm').forEach(function (e) { var d = dista(e); if (d < best) { best = d; h = e; } });
+    return !h || (best > 0 && $$('#spScore g.notehead').some(function (e) { return dista(e) < best; })) ? null : h;
+  }
+  // gli accordi dello spartito come si vedono, per la scheda che insegna a suonarli e per "Accordi di questo canto"
+  function accLista() {
+    if (!window.Accordi || !window.Chitarra || !cur) return null;
+    var nomi = vista() === 'note' ? $$('#spScore g.harm').map(function (e) { return e.textContent.trim(); }) : nomiAccordi(), voci = [], visti = {};
+    nomi.forEach(function (t) { window.Chitarra.nomi(t).forEach(function (n) { if (!visti[n]) { visti[n] = 1; voci.push({ nome: n, scritto: n, semitoni: 0 }); } }); });
+    return { voci: voci, piu: 'aum', capo: 0, titolo: (cur.numero ? cur.numero + '. ' : '') + (cur.titolo || '') };
+  }
+  function accSenti(testo) {
+    var nn = window.Chitarra ? window.Chitarra.nomi(String(testo || '').trim()) : [];
+    return !!nn.length && !!App.accSuonaNome && App.accSuonaNome(nn[0]) !== false;
+  }
   function suonoTocco(ev) {
     // con il pannello dell'ascolto aperto, toccare una nota fa partire da lì
     if (!suono.aperto || view.edit || !window.Suona || suono.file) return false;
@@ -3867,6 +3905,8 @@
       if (cur.tono) items.push({ label: 'Torna alla tonalit\u00e0 originale', fn: function () { setKey(''); } });
       items.push({ label: 'Nomi delle note: ' + (settings().notation === 'en' ? 'C D E \u2192 Do Re Mi' : 'Do Re Mi \u2192 C D E'), fn: function () { var s = settings(); s.notation = s.notation === 'en' ? 'it' : 'en'; App.save(); renderScoreArea(); } });
       if (window.Suona) items.push({ label: suono.aperto ? 'Chiudi l\u2019ascolto' : '\u25b6  Ascolta (strumento e velocit\u00e0 a scelta)', fn: function () { if (suono.aperto) suonoChiudi(); else suonoTasto(); } });
+      items = items.concat(accVoceMenu());
+      if (vista() !== 'parole' && (accLista() || { voci: [] }).voci.length) items.push({ label: '\u266a  Accordi di questo canto (come si suonano)\u2026', fn: function () { App.accElenco(accLista()); } });
       if (voceReg) items.push(voceReg);
       items.push({ label: 'Schermo intero (tocca in basso/in alto per scorrere)', fn: toggleFull });
       items.push({ label: 'Grandezze: note, testo cantato, titolo in alto\u2026', fn: grandezzeDialog });
@@ -3972,12 +4012,13 @@
   }
   function chordDialog(title, value, onOk, onDelete) {
     var roots = notazione() === 'en' ? ['C', 'D', 'E', 'F', 'G', 'A', 'B'] : ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
-    var quals = ['', 'm', '7', 'm7', 'maj7', '6', 'sus4', 'dim', '9'];
+    var quals = ['', 'm', '7', 'm7', 'maj7', '6', 'sus4', 'dim', '9', 'm9', '13', 'add9'];
     var p = App.modal('<h3>' + esc(title) + '</h3><input id="cdv" value="' + esc(value || '') + '" autocomplete="off" style="font-size:22px;text-align:center">' +
-      '<div class="cpad">' + roots.map(function (r) { return '<button class="ck" data-r="' + r + '">' + r + '</button>'; }).join('') + '</div>' +
+      '<div class="cpad">' + (window.Suona && window.Chitarra ? '<button class="ck" data-asc="1" title="Senti l\u2019accordo" aria-label="Senti l\u2019accordo">\u266a</button>' : '') + roots.map(function (r) { return '<button class="ck" data-r="' + r + '">' + r + '</button>'; }).join('') + '</div>' +
       '<div class="cpad"><button class="ck" data-a="\u266f">\u266f</button><button class="ck" data-a="\u266d">\u266d</button>' + quals.slice(1).map(function (q) { return '<button class="ck" data-q="' + q + '">' + q + '</button>'; }).join('') + '<button class="ck" data-q="/">/ basso</button></div>' +
       '<div class="btns">' + (onDelete ? '<button class="btn danger" data-a="del">Togli accordo</button>' : '') + '<button class="btn" data-a="no">Annulla</button><button class="btn pri" data-a="ok">OK</button></div>', { center: true });
     var inp = $('#cdv', p);
+    if ($('[data-asc]', p)) $('[data-asc]', p).onclick = function () { if (!accSenti(inp.value)) App.toast(inp.value.trim() ? 'Accordo non riconosciuto: ' + inp.value.trim() : 'Scrivi prima l\u2019accordo'); };
     setTimeout(function () { inp.focus(); inp.select(); }, 50);
     $$('[data-r]', p).forEach(function (b) { b.onclick = function () { var v = inp.value; if (/\/$/.test(v)) inp.value = v + b.dataset.r; else inp.value = b.dataset.r; }; });
     $$('[data-a="\u266f"],[data-a="\u266d"]', p).forEach(function (b) { b.onclick = function () { inp.value = inp.value.replace(/^((?:Do|Re|Mi|Fa|Sol|La|Si|[A-G]))[\u266f\u266d]?/, '$1' + b.dataset.a); }; });
@@ -4032,26 +4073,17 @@
     if (s0.tipo === 6) { sillabaMenu(g); return true; }
     if (s0.tipo === 3) { symbolMenu(g); return true; }
     if (s0.tipo === 4) { scrittaMenu(g); return true; }
-    if (s0.tipo === 1) { corrScegli(g.getAttribute('data-id') || g.id); return true; }
+    if (s0.tipo === 1) { var rid = g.getAttribute('data-id') || g.id; if (accScelto()) accVai(rid); else corrScegli(rid); return true; }
     if (g.classList.contains('harm')) {
-      var id = g.getAttribute('data-id') || g.id;
-      var shown = (g.textContent || '').trim();
-      chordDialog('Cambia accordo', shown, function (canon) {
-        var doc = parseMei(); var h = byId(doc, id);
-        if (!h) return App.toast('Accordo non trovato');
-        while (h.firstChild) h.removeChild(h.firstChild);
-        h.appendChild(doc.createTextNode(canon));
-        commit(doc);
-      }, function () {
-        var doc = parseMei(); var h = byId(doc, id);
-        if (h) { h.parentNode.removeChild(h); commit(doc); }
-      });
+      var hid = g.getAttribute('data-id') || g.id;
+      if (corr.id === hid) accCambia(hid); else corrScegli(hid);      // il primo tocco lo sceglie, il secondo lo cambia
       return true;
     }
     var noteG = g.classList.contains('note') ? g : g.querySelector('g.note');
     if (!noteG) return false;
     var nid = noteG.getAttribute('data-id') || noteG.id;
     if (corr.porta) { portaFino(nid); return true; }
+    if (accScelto()) { accVai(nid); return true; }        // con un accordo scelto, il tocco su una nota lo porta lì
     // con la correzione già aperta toccare un'altra nota la sceglie subito
     if (corr.id) corrScegli(nid); else noteMenu(nid);
     return true;
@@ -4178,28 +4210,183 @@
     App.menu(items);
   }
   function addChord(nid) {
+    var qui = accQui(parseMei(), nid), gia = qui && accElemento(qui.getAttribute('xml:id'));
+    if (qui) { chordDialog('Cambia accordo', gia ? gia.textContent.trim() : '', function (canon) { accScrivi(qui.getAttribute('xml:id'), canon); }, function () { accTogli(qui.getAttribute('xml:id')); }); return; }
     chordDialog('Aggiungi accordo', '', function (canon) {
       var doc = parseMei(); var n = byId(doc, nid);
       if (!n) return App.toast('Nota non trovata');
       var target = n.parentNode && n.parentNode.localName === 'chord' ? n.parentNode : n;
-      var tid = target.getAttribute('xml:id') || nid;
-      var meas = n; while (meas && meas.localName !== 'measure') meas = meas.parentNode;
-      var staffEl = n; while (staffEl && staffEl.localName !== 'staff') staffEl = staffEl.parentNode;
+      var meas = su(n, 'measure'), staffEl = su(n, 'staff');
       if (!meas) return;
-      // se c'è già un accordo su quella nota, lo sostituisce
-      var exist = null;
-      Array.prototype.forEach.call(meas.getElementsByTagNameNS('*', 'harm'), function (h) { if (h.getAttribute('startid') === '#' + tid) exist = h; });
-      var h = exist || doc.createElementNS(meas.namespaceURI, 'harm');
-      if (!exist) {
-        h.setAttribute('xml:id', 'h' + Date.now().toString(36));
-        h.setAttribute('staff', staffEl ? (staffEl.getAttribute('n') || '1') : '1');
-        h.setAttribute('startid', '#' + tid);
-        meas.appendChild(h);
-      }
-      while (h.firstChild) h.removeChild(h.firstChild);
+      var h = doc.createElementNS(meas.namespaceURI, 'harm');
+      h.setAttribute('xml:id', nuovoId('h'));
+      h.setAttribute('staff', staffEl ? (staffEl.getAttribute('n') || '1') : '1');
+      h.setAttribute('startid', '#' + (target.getAttribute('xml:id') || nid));
       h.appendChild(doc.createTextNode(canon));
+      meas.appendChild(h);
       commit(doc);
     });
+  }
+
+  // ---------------------------------------------------------------- spostare un accordo
+  // L'accordo toccato si sposta con le frecce sulla nota (o pausa) prima o dopo, di un tempo della misura (per metterlo
+  // a metà di una nota lunga), oppure toccando la nota dove deve andare. Su una nota resta attaccato alla nota
+  // (startid); altrove sta a un tempo della misura (tstamp), come negli spartiti importati.
+  // Dove stanno le figure e gli accordi: P = note e pause del primo rigo in ordine {mi: misura, q: quarti dal suo
+  // inizio, id, nota}; dove[id] = {mi, q} di ogni figura di ogni rigo; dur e un = durata e unità di tempo delle misure;
+  // A = gli accordi {h, mi, q}
+  function accPosti(doc) {
+    var mis = Array.prototype.slice.call(doc.getElementsByTagNameNS('*', 'measure')), R = { P: [], dove: {}, dur: [], un: [], mis: mis, A: [] };
+    var un = 4, all = doc.getElementsByTagName('*'), i, e, u;
+    for (i = 0; i < all.length; i++) {
+      e = all[i];
+      u = e.localName === 'meterSig' ? e.getAttribute('unit') : ((e.localName === 'scoreDef' || e.localName === 'staffDef') ? e.getAttribute('meter.unit') : null);
+      if (u && parseFloat(u) > 0) un = parseFloat(u);
+      if (e.localName === 'measure') R.un.push(un);
+    }
+    function num(k) { return parseInt(k.getAttribute('n') || '1', 10) || 1; }
+    function perNumero(a, b) { return num(a) - num(b); }
+    mis.forEach(function (m, mi) {
+      var dura = 0;
+      elFigli(m).filter(function (k) { return k.localName === 'staff'; }).sort(perNumero).forEach(function (st, si) {
+        elFigli(st).filter(function (k) { return k.localName === 'layer'; }).sort(perNumero).forEach(function (ly, li) {
+          var t = 0;
+          (function giro(el, f) {
+            elFigli(el).forEach(function (k) {
+              var nm = k.localName;
+              if (nm === 'beam' || nm === 'bTrem' || nm === 'fTrem' || nm === 'ligature') return giro(k, f);
+              if (nm === 'tuplet') return giro(k, f * (parseFloat(k.getAttribute('numbase') || '2') / parseFloat(k.getAttribute('num') || '3')));
+              if (!/^(note|chord|rest|mRest|multiRest|space|mSpace)$/.test(nm)) return;
+              var id = k.getAttribute('xml:id'), p = { mi: mi, q: t, id: id, nota: nm === 'note' || nm === 'chord' };
+              if (id) R.dove[id] = p;
+              if (nm === 'chord') elFigli(k).filter(eNota).forEach(function (x) { if (x.getAttribute('xml:id')) R.dove[x.getAttribute('xml:id')] = p; });
+              if (k.getAttribute('grace')) return;
+              if (!si && !li && nm !== 'space' && nm !== 'mSpace') R.P.push(p);
+              t += quartiDi(k) * f;
+            });
+          })(ly, 1);
+          if (!si) dura = Math.max(dura, t);
+        });
+      });
+      R.dur.push(dura || metroDi(doc, m, '1') || 4);
+    });
+    Array.prototype.forEach.call(doc.getElementsByTagNameNS('*', 'harm'), function (h) {
+      var p = R.dove[(h.getAttribute('startid') || '').slice(1)], mi = p ? p.mi : mis.indexOf(su(h, 'measure'));
+      if (mi >= 0) R.A.push({ h: h, mi: mi, q: p ? p.q : Math.max(0, (parseFloat(h.getAttribute('tstamp') || '1') - 1) * 4 / R.un[mi]) });
+    });
+    return R;
+  }
+  function accStesso(a, b) { return a.mi === b.mi && Math.abs(a.q - b.q) < 0.02; }
+  function accPrima(a, b) { return a.mi < b.mi || (a.mi === b.mi && a.q < b.q - 0.02); }
+  // l'accordo che c'è già nel punto p (senza contare l'accordo h)
+  function accIn(R, p, h) { return R.A.filter(function (x) { return x.h !== h && accStesso(x, p); })[0] || null; }
+  function accQui(doc, nid) { var R = accPosti(doc), p = R.dove[nid], x = p && accIn(R, p, null); return x ? x.h : null; }
+  function accElemento(id) { return document.querySelector('#spScore g.harm[data-id="' + id + '"]'); }
+  function accScelto() { return !!(corr.id && accElemento(corr.id)); }
+  // la nota o la pausa subito prima (d = -1) o subito dopo (d = 1) di un punto
+  function accFigura(R, p, d) {
+    var r = R.P.filter(function (x) { return d > 0 ? accPrima(p, x) : accPrima(x, p); });
+    return r.length ? r[d > 0 ? 0 : r.length - 1] : null;
+  }
+  // il tempo della misura prima o dopo (nei tempi in 2/2 si va di quarto in quarto)
+  function accPassoTempo(R, mi) { return Math.min(1, 4 / R.un[mi]); }
+  function accTempo(R, p, d) {
+    var g = accPassoTempo(R, p.mi), q;
+    if (d > 0) {
+      q = (Math.floor(p.q / g + 0.02) + 1) * g;
+      return q < R.dur[p.mi] - 0.02 ? { mi: p.mi, q: q } : (p.mi + 1 < R.mis.length ? { mi: p.mi + 1, q: 0 } : null);
+    }
+    if (p.q > 0.02) return { mi: p.mi, q: Math.max(0, (Math.ceil(p.q / g - 0.02) - 1) * g) };
+    if (!p.mi) return null;
+    g = accPassoTempo(R, p.mi - 1);
+    return { mi: p.mi - 1, q: Math.max(0, (Math.ceil(R.dur[p.mi - 1] / g - 0.02) - 1) * g) };
+  }
+  function accMetti(R, h, p) {
+    var f = R.P.filter(function (x) { return accStesso(x, p) && x.id && (x.nota || cur.rigo); })[0];
+    if (f) { h.setAttribute('startid', '#' + f.id); h.removeAttribute('tstamp'); }
+    else { h.removeAttribute('startid'); h.setAttribute('tstamp', String(Math.round((1 + p.q * R.un[p.mi] / 4) * 10000) / 10000)); }
+    if (su(h, 'measure') !== R.mis[p.mi]) R.mis[p.mi].appendChild(h);
+  }
+  function accSalva(doc, id, p) {
+    commit(doc);
+    // il rigo dentro un canto viene riletto e riscritto a ogni modifica: l'accordo si ritrova dal posto in cui sta
+    if (cur.rigo && p) { var x = accIn(accPosti(parseMei()), p, null); corr.id = x ? x.h.getAttribute('xml:id') : null; } else corr.id = id;
+    corrBarra(); corrEvidenzia(); accVedi();
+  }
+  function accLeggi(id) {
+    var doc = parseMei(), h = byId(doc, id), R = h && accPosti(doc), p = R && R.A.filter(function (x) { return x.h === h; })[0];
+    if (!p) { App.toast('Accordo non trovato'); return null; }
+    return { doc: doc, h: h, R: R, p: p };
+  }
+  function accNomeDi(h) { var e = accElemento(h.getAttribute('xml:id')); return ((e || h).textContent || '').replace(/\s+/g, ' ').trim(); }
+  // frecce: di una nota (o pausa) o di un tempo; un punto che ha già il suo accordo si salta
+  function accSposta(d, tempo) {
+    var c = accLeggi(corr.id); if (!c) return;
+    var p = c.p, gia = null, x;
+    for (;;) {
+      p = tempo ? accTempo(c.R, p, d) : accFigura(c.R, p, d);
+      if (!p) { App.toast(gia ? 'Pi\u00f9 ' + (d < 0 ? 'indietro' : 'avanti') + ' c\u2019\u00e8 solo ' + accNomeDi(gia) : (d < 0 ? 'L\u2019accordo \u00e8 gi\u00e0 all\u2019inizio' : 'L\u2019accordo \u00e8 gi\u00e0 alla fine')); return; }
+      x = accIn(c.R, p, c.h); if (!x) break;
+      gia = gia || x.h;
+    }
+    var salto = gia ? accNomeDi(gia) : '';
+    accMetti(c.R, c.h, p); accSalva(c.doc, corr.id, p);
+    if (salto) App.toast('Ho saltato il punto dove c\u2019\u00e8 gi\u00e0 ' + salto);
+  }
+  // il tocco sulla nota (o pausa) dove deve andare
+  function accVai(nid) {
+    var c = accLeggi(corr.id); if (!c) return;
+    var p = c.R.dove[nid]; if (!p) return App.toast('Nota non trovata');
+    if (accStesso(p, c.p)) return App.toast('L\u2019accordo \u00e8 gi\u00e0 qui');
+    var x = accIn(c.R, p, c.h);
+    if (x) return App.toast('Qui c\u2019\u00e8 gi\u00e0 ' + accNomeDi(x.h) + ': prima spostalo o toglilo');
+    accMetti(c.R, c.h, p); accSalva(c.doc, corr.id, p);
+  }
+  function accScrivi(id, canon) {
+    var c = accLeggi(id); if (!c) return;
+    while (c.h.firstChild) c.h.removeChild(c.h.firstChild);
+    c.h.appendChild(c.doc.createTextNode(canon));
+    if (corr.id === id) accSalva(c.doc, id, c.p); else commit(c.doc);
+  }
+  function accTogli(id) {
+    var c = accLeggi(id); if (!c) return;
+    var nome = accNomeDi(c.h), scelto = corr.id === id;
+    c.h.parentNode.removeChild(c.h);
+    if (scelto) corr.prima = id;
+    commit(c.doc);
+    if (scelto) { corr.id = null; corr.tolto = nome; corrBarra(); }        // resta la barra, con "Annulla"
+  }
+  function accCambia(id) {
+    var e = accElemento(id); if (!e) return;
+    chordDialog('Cambia accordo', (e.textContent || '').trim(), function (canon) { accScrivi(id, canon); }, function () { accTogli(id); });
+  }
+  // tiene in vista l'accordo scelto: gira le pagine del libro o fa scorrere la colonna
+  function accVedi() {
+    var e = corr.id && accElemento(corr.id), a = $('#spArea'), pg = e && e.closest('.bpage');
+    if (!e || !a) return;
+    if (pg) { var i = $$('#spScore .bpage').indexOf(pg); if (i >= 0 && i !== view.sp && i !== view.sp + 1) { view.sp = i - i % 2; showSpread(); } }
+    var r = e.getBoundingClientRect(), ra = a.getBoundingClientRect();
+    if (!r.height) return;
+    if (r.bottom > ra.bottom - 40) a.scrollTop += r.bottom - ra.bottom + 140;
+    else if (r.top < ra.top + 10) a.scrollTop -= ra.top - r.top + 60;
+  }
+  // la barra quando è scelto un accordo
+  function accBarra(b, bt) {
+    var doc = parseMei(), h = byId(doc, corr.id), R = accPosti(doc), p = R.A.filter(function (x) { return x.h === h; })[0];
+    var val = VALORI[String(Math.round(4 / accPassoTempo(R, p ? p.mi : 0)))] || 'un tempo';
+    b.innerHTML = '<b class="cn" id="coNome"></b>' +
+      '<span class="sgrp">' + bt('caSx', ICO_C.accSx, 'Sulla nota prima', 'ic') + bt('caDx', ICO_C.accDx, 'Sulla nota dopo', 'ic') + '</span>' +
+      (cur.rigo ? '' : '<span class="sgrp">' + bt('caTSx', '\u25c2 ' + val, 'Indietro di ' + val + ': anche a met\u00e0 di una nota lunga', 'tx') + bt('caTDx', val + ' \u25b8', 'Avanti di ' + val + ': anche a met\u00e0 di una nota lunga', 'tx') + '</span>') +
+      '<span class="sgrp">' + bt('caCambia', '\u270e', 'Cambia l\u2019accordo') + bt('caTogli', ICO_C.togli, 'Toglie l\u2019accordo', 'ic') + (window.Suona && window.Chitarra ? bt('caAsc', '\u266a', 'Senti l\u2019accordo') : '') + bt('coAnn', ICO_C.annulla, 'Annulla l\u2019ultima modifica', 'ic') + '</span>' +
+      '<button class="sb sx" id="coX" title="Chiudi">\u2715</button><span class="cnt">Tocca la nota dove spostarlo, oppure usa le frecce.</span>';
+    $('#coNome').textContent = 'Accordo ' + accNomeDi(h);
+    $('#caSx').onclick = function () { accSposta(-1); }; $('#caDx').onclick = function () { accSposta(1); };
+    if (!cur.rigo) { $('#caTSx').onclick = function () { accSposta(-1, true); }; $('#caTDx').onclick = function () { accSposta(1, true); }; }
+    $('#caCambia').onclick = function () { accCambia(corr.id); };
+    if ($('#caAsc')) $('#caAsc').onclick = function () { var e = accElemento(corr.id); if (!e || !accSenti(e.textContent)) App.toast('Questo accordo non lo so suonare'); };
+    $('#caTogli').onclick = function () { accTogli(corr.id); };
+    $('#coAnn').onclick = annullaUltima;
+    $('#coX').onclick = corrChiudi;
   }
 
   // ---------------------------------------------------------------- correzione delle note
@@ -4705,12 +4892,14 @@
     if (u.sil) { sillabeMetti(u.sil.n, u.sil.prima, false); return; }       // sillabe di un'altra strofa
     cur.mei = u.mei;
     if (cur.rigo) { cur.tono = rigoTono(cur.mei, cur.rigo.semitoni); if (!corr.id && u.scelta) corr.id = u.scelta; }
-    if (corr.id) corr.id = u.scelta || corr.id;      // torna scelta la figura che era scelta prima di quella modifica
+    if (corr.id || corr.tolto) corr.id = u.scelta || corr.id;      // torna scelta la figura che era scelta prima di quella modifica
+    corr.tolto = null;
     saveCur({ mei: cur.mei, modificato: true });
     var a = $('#spArea'), top = a.scrollTop;
     renderScoreArea();
     a.scrollTop = top;
     corrBarra();
+    if (accScelto()) accVedi();
     if (cur.rigo) { corrEvidenzia(); rigoInfo(); }
   }
   // --- gruppi irregolari: terzine, sestine e simili. Nello spartito sono <tuplet num numbase>: le figure dentro sono
@@ -4947,9 +5136,9 @@
     var e = document.querySelector('#spScore [data-id="' + corr.id + '"]');
     if (e) e.classList.add('scelta');
   }
-  function corrScegli(id) { corr.id = id; corr.porta = null; corrBarra(); corrEvidenzia(); }
+  function corrScegli(id) { corr.id = id; corr.porta = null; corr.tolto = null; corrBarra(); corrEvidenzia(); }
   function corrChiudi() {
-    corr.id = null; corr.porta = null;
+    corr.id = null; corr.porta = null; corr.tolto = null;
     var b = $('#spCorr'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; }
     var hh = $('#spHint'); if (hh) hh.classList.remove('conbarra');
     $$('#spScore .scelta').forEach(function (e) { e.classList.remove('scelta'); });
@@ -4975,7 +5164,9 @@
     porta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.82 17.17C8.37 18.41 7.38 20.06 5.6 20.85C3.82 21.64 1.93 21.28 1.38 20.03C0.83 18.79 1.82 17.14 3.6 16.35C5.38 15.56 7.27 15.92 7.82 17.17ZM15.22 13.57C15.77 14.81 14.78 16.46 13 17.25C11.22 18.04 9.33 17.68 8.78 16.43C8.23 15.19 9.22 13.54 11 12.75C12.78 11.96 14.67 12.32 15.22 13.57ZM22.62 17.17C23.17 18.41 22.18 20.06 20.4 20.85C18.62 21.64 16.73 21.28 16.18 20.03C15.63 18.79 16.62 17.14 18.4 16.35C20.18 15.56 22.07 15.92 22.62 17.17ZM2.4 11.6C7.6 3.2 16.4 3.2 21.6 11.6C16.2 5.9 7.8 5.9 2.4 11.6Z"/></svg>',
     annulla: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 6.4V2.6L2.8 8.4l6.6 5.8v-3.9h4.3c2 0 3.5 1.5 3.5 3.4s-1.5 3.4-3.5 3.4H7.6v3.1h6.1c3.7 0 6.6-2.9 6.6-6.5s-2.9-6.5-6.6-6.5Z"/></svg>',
     altro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15.4C3 10.3 7 6.2 12 6.2s9 4.1 9 9.2h-1.8c0-4.1-3.2-7.4-7.2-7.4s-7.2 3.3-7.2 7.4ZM13.8 14.6C13.8 15.59 12.99 16.4 12 16.4C11.01 16.4 10.2 15.59 10.2 14.6C10.2 13.61 11.01 12.8 12 12.8C12.99 12.8 13.8 13.61 13.8 14.6Z"/></svg>',
-    ascolta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2.2v14H4ZM9 5v14l11-7Z"/></svg>'
+    ascolta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2.2v14H4ZM9 5v14l11-7Z"/></svg>',
+    accSx: '<svg viewBox="0 0 34 24" class="l" aria-hidden="true"><path d="M11.5 5.5v13L2.5 12Z"/><path transform="translate(12.5 0)" d="M13.93 16.55C14.6 18.06 13.39 20.07 11.22 21.04C9.05 22.01 6.75 21.56 6.07 20.05C5.4 18.54 6.61 16.53 8.78 15.56C10.95 14.59 13.25 15.04 13.93 16.55ZM12.98 3.50h1.25V17.30h-1.25Z"/></svg>',
+    accDx: '<svg viewBox="0 0 34 24" class="l" aria-hidden="true"><path transform="translate(-1 0)" d="M13.93 16.55C14.6 18.06 13.39 20.07 11.22 21.04C9.05 22.01 6.75 21.56 6.07 20.05C5.4 18.54 6.61 16.53 8.78 15.56C10.95 14.59 13.25 15.04 13.93 16.55ZM12.98 3.50h1.25V17.30h-1.25Z"/><path d="M22.5 5.5v13L31.5 12Z"/></svg>'
   };
   // tenendo premuto un pulsante esce il suo nome (col dito non c'è il suggerimento del mouse) e il pulsante non scatta
   function tieniPremuto(box) {
@@ -5010,15 +5201,28 @@
   }
   function corrBarra() {
     var b = $('#spCorr'); if (!b) return;
-    var c = (corr.id && view.edit && cur && cur.mei) ? corrCtx(parseMei(), corr.id) : null;
     var hh = $('#spHint');
+    function bt(id, txt, tit, cls) { return '<button class="sb' + (cls ? ' ' + cls : '') + '" id="' + id + '" title="' + esc(tit) + '" aria-label="' + esc(tit) + '">' + txt + '</button>'; }
+    if (view.edit && cur && cur.mei && (accScelto() || (!corr.id && corr.tolto))) {       // un accordo, o l'accordo appena tolto
+      if (!b.__tieni) { b.__tieni = true; tieniPremuto(b); }
+      if (hh) hh.classList.add('conbarra');
+      b.classList.remove('hidden');
+      if (corr.id) { corr.tolto = null; accBarra(b, bt); }
+      else {
+        b.innerHTML = '<b class="cn" id="coNome"></b>' + bt('coAnn', ICO_C.annulla + '<span>Rimettilo</span>', 'Rimette l\u2019accordo tolto', 'ic tx') + '<button class="sb sx" id="coX" title="Chiudi">\u2715</button>';
+        $('#coNome').textContent = 'Accordo ' + corr.tolto + ' tolto';
+        $('#coAnn').onclick = annullaUltima; $('#coX').onclick = corrChiudi;
+      }
+      rifaiSeAltezza();
+      return;
+    }
+    var c = (corr.id && view.edit && cur && cur.mei) ? corrCtx(parseMei(), corr.id) : null;
     if (!c) { corr.id = null; b.classList.add('hidden'); b.innerHTML = ''; if (hh) hh.classList.remove('conbarra'); return; }
     if (hh) hh.classList.add('conbarra');
     var nota = c.el.localName === 'note', d = c.tgt.getAttribute('dur') || '', punto = parseInt(c.tgt.getAttribute('dots') || '0', 10) > 0;
     var docB = c.el.ownerDocument, legata = nota && legaDa(docB, corr.id).length > 0, archi = nota ? archiDi(docB, c) : { da: [], a: [] }, conArco = archi.da.length + archi.a.length > 0;
     if (!nota) corr.porta = null;
     var grp = su(c.tgt, 'tuplet'), conGruppo = eFigura(c.tgt);
-    function bt(id, txt, tit, cls) { return '<button class="sb' + (cls ? ' ' + cls : '') + '" id="' + id + '" title="' + esc(tit) + '" aria-label="' + esc(tit) + '">' + txt + '</button>'; }
     if (!b.__tieni) { b.__tieni = true; tieniPremuto(b); }
     b.classList.remove('hidden');
     b.innerHTML = '<b class="cn" id="coNome"></b>' +
@@ -5513,12 +5717,21 @@
   // ---------------------------------------------------------------- tocco
   function setupTouch() {
     var a = $('#spArea'); if (!a) return;
+    if (App.accPrepara) setTimeout(App.accPrepara, 800);      // il suono degli accordi al tocco, se e' acceso
+    // un accordo tenuto premuto (fuori da "Modifica") apre la scheda per impararlo
+    var lungo = 0;
+    if (App.accLungo) App.accLungo(a, function (t, x, y) {
+      if (view.edit || !window.Accordi || !window.Chitarra || !t.closest) return null;
+      return vista() === 'note' ? accSotto(x, y) : vista() === 'accordi' ? App.chitVicino(t, x, y, a) : null;
+    }, function (c) { if (App.accScheda(accLista(), c.textContent)) lungo = Date.now(); });
     a.addEventListener('click', function (ev) {
+      if (Date.now() - lungo < 900) return;      // il dito che si alza dopo aver aperto la scheda
       // con gli accordi per chitarra accesi, un tocco su un accordo del testo lo fa suonare
       if (vista() === 'accordi' && App.chitTocco && App.chitTocco(ev.target, ev.clientX, ev.clientY)) { ev.preventDefault(); return; }
       if (onScoreTap(ev)) { ev.preventDefault(); return; }
       var v = $('#spv');
       if (view.edit) return;
+      if (accTocco(ev)) { ev.preventDefault(); return; }
       if (suonoTocco(ev)) { ev.preventDefault(); return; }
       var r = a.getBoundingClientRect();
       if ($('#spScore .bpage')) { page(ev.clientX - r.left > r.width / 2 ? 1 : -1); return; }
@@ -5582,6 +5795,7 @@
     if (e.altKey || e.metaKey) return;
     if (e.ctrlKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); passo(e.key === 'ArrowRight' ? 1 : -1); return; }
     if (e.ctrlKey) return;
+    if (view.edit && accScelto() && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); accSposta(e.key === 'ArrowRight' ? 1 : -1, e.shiftKey && !cur.rigo); return; }
     if (e.key === ' ') { e.preventDefault(); page(1); return; }
     if (e.key === 'PageDown' || e.key === 'ArrowRight') { e.preventDefault(); avanti(1); }
     if (e.key === 'PageUp' || e.key === 'ArrowLeft') { e.preventDefault(); avanti(-1); }
